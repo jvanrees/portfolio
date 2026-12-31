@@ -1,0 +1,1 @@
+"use strict";(self.webpackChunkjvr_portfolio=self.webpackChunkjvr_portfolio||[]).push([["338"],{7361(o,e,p){p.r(e),p.d(e,{component:()=>r});let r=p(3160).A}}]);
