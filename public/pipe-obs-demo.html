@@ -1,0 +1,1711 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Wildfire Meteorology · NFDRS4 HRRR Observability</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    html, body {
+      margin: 0;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    @media (min-width: 1024px) {
+      html, body {
+        height: 100vh;
+        max-height: 100vh;
+        overflow: hidden;
+      }
+    }
+    @media (max-width: 1023px) {
+      html, body {
+        min-height: 100vh;
+        height: auto;
+        overflow-y: auto;
+        overflow-x: hidden;
+      }
+      .mobile-scroll-x {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      .mobile-matrix-inner {
+        min-width: 680px;
+        min-height: 235px;
+      }
+      .mobile-bf-inner {
+        min-width: 520px;
+        min-height: 290px;
+      }
+    }
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .thin-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .thin-scroll::-webkit-scrollbar-track { background: transparent; }
+    .thin-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 999px; }
+    .thin-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+
+    .cell-interactive {
+      transition: transform 0.1s ease, box-shadow 0.1s ease;
+    }
+    .cell-interactive:hover {
+      transform: scale(1.08);
+      z-index: 10;
+      box-shadow: 0 0 0 1.5px #f97316;
+    }
+    .tab-btn[aria-selected="true"] {
+      position: relative;
+    }
+    .tab-btn[aria-selected="true"]::after {
+      content: '';
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 0;
+      height: 2px;
+      background: #f97316;
+      border-radius: 2px;
+    }
+    dialog::backdrop {
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen lg:h-screen lg:max-h-screen lg:overflow-hidden flex flex-col bg-slate-50 text-slate-900 dark:bg-[#090d14] dark:text-slate-100 transition-colors duration-150">
+
+  <!-- QUIET VARIANT BAR (28px) -->
+  <div class="h-7 shrink-0 bg-slate-100 dark:bg-[#06090f] border-b border-slate-200 dark:border-slate-800/80 px-2.5 lg:px-4 flex items-center justify-between gap-2 text-[11px]">
+    <span class="text-slate-400 mono text-[10px] truncate">Dec 30, 2026 · 18:11 UTC</span>
+    <div class="inline-flex shrink-0 rounded bg-slate-200/80 dark:bg-slate-900 p-0.5 border border-slate-300/70 dark:border-slate-800">
+      <button type="button" id="optBtn1" class="px-2 sm:px-2.5 py-0.2 rounded text-[10px] sm:text-[10.5px] font-semibold bg-orange-500 text-white cursor-pointer">Option 1 · Cockpit</button>
+      <button type="button" id="optBtn2" class="px-2 sm:px-2.5 py-0.2 rounded text-[10px] sm:text-[10.5px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">Option 2 · Freshness</button>
+    </div>
+  </div>
+
+  <!-- COMMAND HEADER (Single-row 48px on lg+, clean 2-row stack on mobile/tablet) -->
+  <header class="shrink-0 lg:h-12 border-b border-slate-200 dark:border-slate-800/90 bg-white dark:bg-[#0d131f] px-2.5 lg:px-4 py-2 lg:py-0 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-3 gap-y-1.5">
+    <div class="flex items-center gap-2 sm:gap-2.5 min-w-0 order-1">
+      <div class="w-7 h-7 rounded-md bg-gradient-to-br from-orange-500 to-rose-600 flex items-center justify-center text-white shrink-0">
+        <i data-lucide="flame" class="w-4 h-4"></i>
+      </div>
+      <span class="hidden xl:inline text-xs font-semibold tracking-tight">Wildfire Meteorology</span>
+      <select id="pipelineSelect" aria-label="Pipeline selector" class="mono text-[11px] font-semibold bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer max-w-[130px] sm:max-w-none">
+        <option value="nfdrs4_hrrr">NFDRS4 HRRR</option>
+        <option value="nfdrs4_hrrr_dev">NFDRS4 HRRR (Staging)</option>
+      </select>
+      <span id="headerStatusPill" class="hidden sm:inline-flex items-center gap-1.5 mono text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+        <span>0 Open</span>
+      </span>
+    </div>
+
+    <nav class="order-3 lg:order-2 w-full lg:w-auto h-9 lg:h-full border-t border-slate-200/70 dark:border-slate-800/80 lg:border-t-0 pt-1 lg:pt-0 flex items-center justify-around lg:justify-center gap-1 shrink-0" role="tablist" aria-label="Dashboard tabs">
+      <button type="button" role="tab" aria-selected="true" data-tab="overview" class="tab-btn h-full px-2.5 sm:px-3 text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer">
+        <i data-lucide="activity" class="w-3.5 h-3.5 text-orange-500"></i>
+        <span>Overview</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" data-tab="backfill" class="tab-btn h-full px-2.5 sm:px-3 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-1.5 cursor-pointer">
+        <i data-lucide="grid-3x3" class="w-3.5 h-3.5"></i>
+        <span class="whitespace-nowrap">Backfill &amp; History</span>
+      </button>
+      <button type="button" role="tab" aria-selected="false" data-tab="jobs" class="tab-btn h-full px-2.5 sm:px-3 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-1.5 cursor-pointer">
+        <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+        <span>Jobs</span>
+        <span id="navJobsBadge" class="mono text-[10px] px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300">550</span>
+      </button>
+    </nav>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 order-2 lg:order-3">
+      <select id="scenarioSelect" aria-label="Scenario simulator" class="mono text-[10.5px] sm:text-[11px] bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded px-1.5 sm:px-2 py-1 text-slate-700 dark:text-slate-200 focus:outline-none cursor-pointer">
+        <option value="baseline">Baseline</option>
+        <option value="missed_hour">Sim: Missed 16z</option>
+      </select>
+      <button id="themeToggle" type="button" aria-label="Toggle theme" class="p-1.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 cursor-pointer">
+        <i data-lucide="sun" class="w-3.5 h-3.5 hidden dark:block"></i>
+        <i data-lucide="moon" class="w-3.5 h-3.5 block dark:hidden"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN VIEWPORT (Strictly <= 100vh on lg+, scrollable on mobile/tablet) -->
+  <main id="mainViewport" class="flex-1 min-h-0 lg:overflow-hidden p-2.5 sm:p-3.5"></main>
+
+  <!-- INDEX CATCH-UP MODAL -->
+  <dialog id="indexModal" class="w-[min(760px,94vw)] max-h-[85vh] rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f172a] text-slate-900 dark:text-slate-100 p-0 shadow-2xl overflow-hidden"></dialog>
+
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-3 py-1.5 rounded bg-orange-600 text-white mono text-[11px] font-semibold shadow-lg"></div>
+
+  <script>
+    const DAYS = ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'];
+
+    const CATCHUP_RUNS = [
+      { job: 'nelson-model-index-2026123007', phase: 'Daily', status: 'SUCCEEDED', ts: '2026-12-30 07:52', wall: 160.90, day: '2026-12-30' },
+      { job: 'nelson-model-index-2026122907', phase: 'Daily', status: 'SUCCEEDED', ts: '2026-12-29 07:55', wall: 154.80, day: '2026-12-29' },
+      { job: 'nelson-model-index-2026122807', phase: 'Daily', status: 'SUCCEEDED', ts: '2026-12-28 07:54', wall: 156.40, day: '2026-12-28' },
+      { job: 'nelson-model-index-2026122707', phase: 'Daily', status: 'SUCCEEDED', ts: '2026-12-27 07:53', wall: 152.10, day: '2026-12-27' },
+      { job: 'nelson-model-index-2026122607', phase: 'Daily', status: 'SUCCEEDED', ts: '2026-12-26 07:57', wall: 153.50, day: '2026-12-26' },
+      { job: 'nelson-model-index-2026122507', phase: 'Daily', status: 'SUCCEEDED', ts: '2026-12-25 07:54', wall: 150.62, day: '2026-12-25' },
+      { job: 'nelson-model-index-2026122407', phase: 'Daily', status: 'SUCCEEDED', ts: '2026-12-24 07:52', wall: 145.78, day: '2026-12-24' },
+      { job: 'nelson-model-index-deploy20261224044229', phase: 'Deploy', status: 'SUCCEEDED', ts: '2026-12-24 04:42', wall: 1736.74, day: '2026-12-24' },
+      { job: 'nelson-model-index-deploy20261223204337', phase: 'Deploy', status: 'SUPERSEDED', rawStatus: 'STALE', ts: '2026-12-23 20:43', wall: null, hours: 165.4, runningStr: '6d 21h', day: '2026-12-23' },
+      { job: 'nelson-model-index-deploy20261223182935', phase: 'Deploy', status: 'FAILED', ts: '2026-12-23 18:29', wall: 3605.64, day: '2026-12-23', errId: 'e1' },
+      { job: 'nelson-model-index-backfill20261221192324421', phase: 'Backfill', status: 'SUPERSEDED', rawStatus: 'STALE', ts: '2026-12-23 08:53', wall: null, hours: 177.3, runningStr: '7d 9h', day: '2026-12-23' }
+    ];
+
+    const BASE_ERRORS = [
+      {
+        id: 'e1', job: 'nelson-model-index-deploy20261223182935', jobType: 'nelson-index-catchup', type: 'PermissionError', batch: 'n/a', ts: '2026-12-23 19:29',
+        retriedOk: true, retriedNote: 'Retried OK (deploy20261224044229)', event: 'none',
+        msg: 'The provided token has expired. (AWS ExpiredToken on GetObject)',
+        fix: 'Ran 3,605.6s (~1h AWS STS limit). Refresh IAM token mid-run or batch catchup.',
+        tb: `Traceback (most recent call last):\n  File "/app/src/job_runner.py", line 70, in main\n    run_job(context)\n  File "/app/nfdrs4/index/catchup.py", line 142, in run_catchup\n    obj = s3.get_object(Bucket=bucket, Key=key)\nbotocore.exceptions.ClientError: An error occurred (ExpiredToken) when calling GetObject: The provided token has expired.\n\nPermissionError: The provided token has expired.`
+      },
+      {
+        id: 'e2', job: 'nelson-model-backfill-2019-11-0-064339', jobType: 'nelson-backfill', type: 'RuntimeError', batch: '2019-11:0', ts: '2026-12-13 13:41',
+        retriedOk: true, retriedNote: 'Retried OK (2019-11:0)', event: 'backfill.failed',
+        msg: 'Failed to download range APCP:surface: NoSuchKey (S3 GetObject)',
+        fix: 'Missing S3 GRIB2 byte-range; subsequent retry resolved cleanly.',
+        tb: `Traceback (most recent call last):\n  File "/app/src/job_runner.py", line 70, in main\n    run_job(context)\n  File "/app/nfdrs4/backfill/downloader.py", line 218, in fetch_grib_range\n    resp = s3.get_object(Bucket=src_bucket, Key=grib_key, Range=byte_range)\nRuntimeError: Failed to download range APCP:surface: NoSuchKey (S3 GetObject)`
+      },
+      {
+        id: 'e3', job: 'nelson-model-backfill-2019-11-0-035810', jobType: 'nelson-backfill', type: 'RuntimeError', batch: '2019-11:0', ts: '2026-12-13 13:36',
+        retriedOk: true, retriedNote: 'Retried OK (2019-11:0)', event: 'backfill.failed',
+        msg: 'Failed to download range RH:2 m above ground: NoSuchKey (S3 GetObject)',
+        fix: 'Missing RH:2m object in 2019-11 archive; resolved on retry.',
+        tb: `Traceback (most recent call last):\n  File "/app/src/job_runner.py", line 70, in main\n    run_job(context)\n  File "/app/nfdrs4/backfill/downloader.py", line 218, in fetch_grib_range\n    resp = s3.get_object(Bucket=src_bucket, Key=grib_key, Range=byte_range)\nRuntimeError: Failed to download range RH:2 m above ground: NoSuchKey (S3 GetObject)`
+      },
+      {
+        id: 'e4', job: 'nelson-model-backfill-2014-12-2-171450', jobType: 'nelson-backfill', type: 'SourceError', batch: '2014-12:2', ts: '2026-12-12 04:56',
+        retriedOk: true, retriedNote: 'Retried OK (CONUS404 fallback)', event: 'backfill.failed',
+        msg: "no source for 2014-12-13T22: the planned file lacks ['apcp'] ... NoSuchKey",
+        fix: 'Early 2014 HRRR .idx gap; later retry filled via CONUS404 (1 cycle).',
+        tb: `Traceback (most recent call last):\n  File "/app/src/job_runner.py", line 70, in main\n    run_job(context)\n  File "/app/nfdrs4/backfill/source_resolver.py", line 189, in resolve_cycle\n    raise SourceError(f"no source for {cycle}: the planned file lacks {missing}")\nSourceError: no source for 2014-12-13T22: the planned file lacks ['apcp']`
+      },
+      {
+        id: 'e5', job: 'nelson-model-backfill-2014-08-0-181436', jobType: 'nelson-backfill', type: 'MissingPreviousStateError', batch: '2014-08:0', ts: '2026-12-11 23:44',
+        retriedOk: true, retriedNote: 'Retried OK (7 attempts)', event: 'backfill.failed',
+        msg: 'previous state missing: nfdrs4/hrrr/state/backfill/sha256_d735a4ee419d.../2014083123.state',
+        fix: 'Sequential fuel-moisture state not yet persisted by prior batch; succeeded on retry.',
+        tb: `Traceback (most recent call last):\n  File "/app/src/job_runner.py", line 70, in main\n    run_job(context)\n  File "/app/nfdrs4/state/loader.py", line 74, in load_previous_state\n    raise MissingPreviousStateError(f"previous state missing: {state_key}")\nMissingPreviousStateError: previous state missing: nfdrs4/hrrr/state/backfill/sha256_d735a4ee419dc3c8/2014083123.state`
+      },
+      {
+        id: 'e6', job: 'nelson-model-backfill-2014-08-0-032832', jobType: 'nelson-backfill', type: 'MissingPreviousStateError', batch: '2014-08:0', ts: '2026-12-11 23:39',
+        retriedOk: true, retriedNote: 'Retried OK (7 attempts)', event: 'backfill.failed',
+        msg: 'previous state missing: nfdrs4/hrrr/state/backfill/sha256_d735a4ee419d.../2014083123.state',
+        fix: 'Duplicate state-chain race on 2014-08:0 before predecessor finished.',
+        tb: `Traceback (most recent call last):\n  File "/app/src/job_runner.py", line 70, in main\n    run_job(context)\n  File "/app/nfdrs4/state/loader.py", line 74, in load_previous_state\n    raise MissingPreviousStateError(f"previous state missing: {state_key}")\nMissingPreviousStateError: previous state missing: nfdrs4/hrrr/state/backfill/sha256_d735a4ee419dc3c8/2014083123.state`
+      },
+      {
+        id: 'e7', job: 'nelson-model-backfill-2014-08-0-232941', jobType: 'nelson-backfill', type: 'SourceError', batch: '2014-08:0', ts: '2026-12-11 23:29',
+        retriedOk: true, retriedNote: 'Retried OK (516 HRRR fallbacks)', event: 'backfill.failed',
+        msg: "no source for 2014-08-01T01: lacks ['dswrf'], no forecast hour within 17 cycles",
+        fix: 'First month of HRRR archive; resolved after CONUS404 fix + 516 hrrr_forecast fallbacks.',
+        tb: `Traceback (most recent call last):\n  File "/app/src/job_runner.py", line 70, in main\n    run_job(context)\n  File "/app/nfdrs4/backfill/source_resolver.py", line 189, in resolve_cycle\n    raise SourceError(...)\nSourceError: no source for 2014-08-01T01: lacks ['dswrf'], no forecast hour within 17 cycles`
+      }
+    ];
+
+    const SIM_GAP_TICKET = {
+      id: 'sim_gap_16z',
+      isOpenGap: true,
+      job: 'nelson-model-20261230-16z-f00',
+      jobType: 'nelson',
+      type: 'MissedCycle',
+      batch: '16z f00',
+      ts: '2026-12-30 16:50',
+      retriedOk: false,
+      retriedNote: 'OPEN · 17Z succeeded',
+      event: 'cadence.gap',
+      msg: 'No hourly run record found for 2026-12-30 16Z.',
+      fix: 'Check 16Z HRRR GRIB2 in S3, scheduler trigger logs, and 15Z state before replaying 16Z.',
+      tb: `SYNTHETIC CADENCE ALERT (Simulation: Missed 16Z)\n------------------------------------------------\nExpected cycle : 2026-12-30 16:00 UTC (init_hour=16, f00)\nRun table row  : NOT FOUND in fact_nfdrs4_hrrr_job_run\nNext cycle     : nelson-model-20261230-17z-f00 SUCCEEDED (15.99s)`
+    };
+
+    function buildHourly(scenario) {
+      const list = [];
+      DAYS.forEach((day, dIdx) => {
+        for (let h = 0; h < 24; h++) {
+          if ((dIdx === 0 && h < 9) || (dIdx === 7 && h > 17)) {
+            list.push({ day, h, boundary: true });
+            continue;
+          }
+          const heal = day === '2026-12-25' && h === 21;
+          const missed = scenario === 'missed_hour' && day === '2026-12-30' && h === 16;
+          let wall = heal ? 26.8 : (day === '2026-12-30' && h === 17 ? 15.99 : day === '2026-12-30' && h === 16 ? 16.65 : day === '2026-12-30' && h === 15 ? 16.24 : +(15.2 + ((h * 7 + dIdx * 3) % 16) * 0.14).toFixed(2));
+          if (missed) wall = null;
+          const stages = missed ? null : {
+            ...(heal ? { heal: 14.3 } : {}),
+            output_write: day === '2026-12-30' && h === 17 ? 7.79 : 7.8,
+            prev_fmc_search: day === '2026-12-30' && h === 17 ? 2.96 : 3.0,
+            download: day === '2026-12-30' && h === 17 ? 1.64 : 1.7,
+            state_write: 0.59,
+            processing: 0.49,
+            masks: 0.0
+          };
+          list.push({
+            day, h, boundary: false, heal,
+            shortLabel: `Dec ${day.slice(-2)} · ${String(h).padStart(2,'0')}z`,
+            job: `nelson-model-${day.replaceAll('-','')}-${String(h).padStart(2,'0')}z-f00`,
+            status: missed ? 'MISSED' : 'SUCCEEDED',
+            wall, stages
+          });
+        }
+      });
+      return list;
+    }
+
+    const MULTI_SHARDS = {
+      '2014-11': [
+        { batch: '2014-11:0', att: 4, failed: 0, hrrr_fb: 142, conus_fb: 0, wall: 872.4, cycles: 360, src: 'hrrr' },
+        { batch: '2014-11:1', att: 4, failed: 0, hrrr_fb: 8, conus_fb: 6, wall: 891.2, cycles: 360, src: 'conus' }
+      ],
+      '2014-12': [
+        { batch: '2014-12:0', att: 4, failed: 0, hrrr_fb: 94, conus_fb: 0, wall: 412.0, cycles: 148, src: 'hrrr' },
+        { batch: '2014-12:1', att: 4, failed: 0, hrrr_fb: 61, conus_fb: 0, wall: 398.5, cycles: 148, src: 'hrrr' },
+        { batch: '2014-12:2', att: 3, failed: 1, hrrr_fb: 0, conus_fb: 1, wall: 440.1, cycles: 148, src: 'conus' },
+        { batch: '2014-12:3', att: 3, failed: 0, hrrr_fb: 0, conus_fb: 0, wall: 365.8, cycles: 148, src: 'primary' },
+        { batch: '2014-12:4', att: 3, failed: 0, hrrr_fb: 0, conus_fb: 2, wall: 382.2, cycles: 152, src: 'conus' }
+      ],
+      '2015-01': [
+        { batch: '2015-01:0', att: 3, failed: 0, hrrr_fb: 118, conus_fb: 0, wall: 814.3, cycles: 372, src: 'hrrr' },
+        { batch: '2015-01:1', att: 3, failed: 0, hrrr_fb: 64, conus_fb: 0, wall: 790.1, cycles: 372, src: 'hrrr' }
+      ],
+      '2015-03': [
+        { batch: '2015-03:0', att: 3, failed: 0, hrrr_fb: 0, conus_fb: 0, wall: 778.0, cycles: 372, src: 'primary' },
+        { batch: '2015-03:1', att: 3, failed: 0, hrrr_fb: 0, conus_fb: 4, wall: 812.6, cycles: 372, src: 'conus' }
+      ]
+    };
+
+    function buildShardMap() {
+      const map = {};
+      const flat = [];
+      for (let y = 2014; y <= 2026; y++) {
+        for (let m = 1; m <= 12; m++) {
+          if (y === 2014 && m < 8) continue;
+          const ym = `${y}-${String(m).padStart(2,'0')}`;
+          if (MULTI_SHARDS[ym]) {
+            map[ym] = MULTI_SHARDS[ym];
+            MULTI_SHARDS[ym].forEach(s => flat.push(s));
+            continue;
+          }
+          let att = y <= 2016 ? 3 : y <= 2022 ? 2 : 1;
+          let failed = 0, hrrr_fb = 0, conus_fb = 0, src = 'primary';
+          if (ym === '2014-08') { att = 7; failed = 3; hrrr_fb = 516; src = 'hrrr'; }
+          else if (ym === '2014-09') { att = 4; hrrr_fb = 500; src = 'hrrr'; }
+          else if (ym === '2014-10') { att = 4; hrrr_fb = 11; src = 'hrrr'; }
+          else if (ym === '2015-02') { att = 3; hrrr_fb = 22; src = 'hrrr'; }
+          else if (ym === '2019-11') { att = 3; failed = 2; }
+          let wall = ym === '2026-12' ? 46.37 : ym === '2026-11' ? 849.18 : ym === '2026-10' ? 888.54 : ym === '2026-09' ? 860.26 : +(820 + ((y + m * 7) % 15) * 5.2).toFixed(1);
+          let cycles = ym === '2026-12' ? 24 : [1,3,5,7,8,10,12].includes(m) ? 744 : (m === 2 ? (y % 4 === 0 ? 696 : 672) : 720);
+          const item = { batch: `${ym}:0`, att, failed, hrrr_fb, conus_fb, wall, cycles, src };
+          map[ym] = [item];
+          flat.push(item);
+        }
+      }
+      return { map, flat };
+    }
+
+    const SHARD_DATA = buildShardMap();
+
+    const STATE = {
+      option: 1,
+      tab: 'overview',
+      ovMainMode: 'matrix',       // 'matrix' | 'trend'
+      trendRange: '8d',
+      scenario: 'baseline',
+      hourly: buildHourly('baseline'),
+      feedMode: 'hourly',
+      selRun: null,
+      bfLens: 'source',
+      bfRightMode: 'stages',
+      selShard: '2014-12:2',
+      staleCutoff: 4,
+      excludeSuperseded: true,
+      jobStatusFilter: 'ALL',    // 'ALL' | 'FAILED' | 'STUCK' | 'SUCCEEDED'
+      jobTypeFilter: 'ALL',      // 'ALL' | 'nelson' | 'nelson-index-catchup' | 'nelson-backfill'
+      jobSearch: '',
+      selJobId: 'nelson-model-20261230-17z-f00'
+    };
+    STATE.selRun = STATE.hourly.find(r => r.day === '2026-12-30' && r.h === 17);
+
+    function getActiveErrors() {
+      return STATE.scenario === 'missed_hour' ? [SIM_GAP_TICKET, ...BASE_ERRORS] : BASE_ERRORS;
+    }
+
+    function buildAllJobs() {
+      const jobs = [];
+
+      // 1. Synthetic open gap in simulation mode
+      if (STATE.scenario === 'missed_hour') {
+        jobs.push({
+          id: SIM_GAP_TICKET.id,
+          job: SIM_GAP_TICKET.job,
+          shortName: 'Dec 30 · 16z',
+          jobType: 'nelson',
+          status: 'MISSED',
+          rawStatus: 'MISSED',
+          ts: SIM_GAP_TICKET.ts,
+          wall: null,
+          wallStr: 'MISSED',
+          batch: '16z f00',
+          signal: 'MissedCycle · OPEN',
+          err: SIM_GAP_TICKET,
+          stages: null
+        });
+      }
+
+      // 2. All hourly nelson runs (newest first)
+      STATE.hourly.filter(r => !r.boundary && r.status !== 'MISSED').slice().reverse().forEach(r => {
+        jobs.push({
+          id: r.job,
+          job: r.job,
+          shortName: r.shortLabel,
+          jobType: 'nelson',
+          status: r.status,
+          rawStatus: r.status,
+          ts: `${r.day} ${String(r.h).padStart(2,'0')}:50`,
+          wall: r.wall,
+          wallStr: `${r.wall.toFixed(2)}s`,
+          cycles: 1,
+          secPerCycle: r.wall,
+          batch: `${String(r.h).padStart(2,'0')}z f00`,
+          signal: r.heal ? '+heal 14.3s' : `write ${r.stages.output_write}s`,
+          heal: r.heal,
+          stages: r.stages,
+          hourlyRef: r
+        });
+      });
+
+      // 3. All 11 index catch-up runs
+      CATCHUP_RUNS.forEach(c => {
+        const linkedErr = c.errId ? BASE_ERRORS.find(e => e.id === c.errId) : null;
+        const effectiveStatus = (c.rawStatus === 'STALE' && !STATE.excludeSuperseded) ? 'STALE' : c.status;
+        jobs.push({
+          id: c.errId || c.job,
+          job: c.job,
+          shortName: `${c.ts.slice(5)} · ${c.phase}`,
+          jobType: 'nelson-index-catchup',
+          status: effectiveStatus,
+          rawStatus: c.rawStatus || c.status,
+          ts: c.ts,
+          wall: c.wall,
+          wallStr: c.wall !== null ? `${(c.wall/60).toFixed(1)}m` : c.runningStr,
+          cycles: c.phase === 'Daily' ? 24 : null,
+          secPerCycle: (c.phase === 'Daily' && c.wall !== null) ? +(c.wall / 24).toFixed(2) : null,
+          batch: c.phase,
+          day: c.day,
+          hours: c.hours,
+          runningStr: c.runningStr,
+          signal: linkedErr ? linkedErr.type : (c.rawStatus === 'STALE' ? 'no final record' : 'no stages'),
+          err: linkedErr,
+          isCatchup: true,
+          stages: null
+        });
+      });
+
+      // 4. Backfill utility actions (tail, verify, register)
+      jobs.push(
+        { id: 'bf-tail', job: 'nelson-model-backfill-tail-20261223', shortName: 'backfill · tail', jobType: 'nelson-backfill', status: 'SUCCEEDED', rawStatus: 'SUCCEEDED', ts: '2026-12-23 08:42', wall: 624.85, wallStr: '10.4m', batch: 'tail (→12-23T08)', signal: 'handoff to live', stages: null },
+        { id: 'bf-verify', job: 'nelson-model-backfill-verify-20261223', shortName: 'backfill · verify', jobType: 'nelson-backfill', status: 'SUCCEEDED', rawStatus: 'SUCCEEDED', ts: '2026-12-23 08:15', wall: 148.60, wallStr: '2.5m', batch: 'verify (171 batches)', signal: '171/171 verified', stages: null },
+        { id: 'bf-register-7', job: 'nelson-model-backfill-register-20261223', shortName: 'backfill · register (×7)', jobType: 'nelson-backfill', status: 'SUCCEEDED', rawStatus: 'SUCCEEDED', ts: '2026-12-23 08:10', wall: 2.40, wallStr: '2.40s', batch: 'register', signal: '7 catalog runs', stages: null }
+      );
+
+      // 5. Backfill failed attempts (6 errors e2..e7)
+      BASE_ERRORS.filter(e => e.jobType === 'nelson-backfill').forEach(e => {
+        jobs.push({
+          id: e.id,
+          job: e.job,
+          shortName: `${e.batch} · failed`,
+          jobType: 'nelson-backfill',
+          status: 'FAILED',
+          rawStatus: 'FAILED',
+          ts: e.ts,
+          wall: null,
+          wallStr: 'FAILED',
+          batch: e.batch,
+          signal: `${e.type} · ✓ retried`,
+          err: e,
+          stages: null
+        });
+      });
+
+      // 6. All 171 succeeded backfill month-shards (newest first)
+      SHARD_DATA.flat.slice().reverse().forEach(s => {
+        const fbTxt = s.conus_fb ? `C404 ${s.conus_fb}` : s.hrrr_fb ? `HRRR ${s.hrrr_fb}` : `${s.cycles} cyc`;
+        jobs.push({
+          id: `shard-${s.batch}`,
+          job: `nelson-model-backfill-${s.batch.replace(':','-')}`,
+          shortName: `batch ${s.batch}`,
+          jobType: 'nelson-backfill',
+          status: 'SUCCEEDED',
+          rawStatus: 'SUCCEEDED',
+          ts: '2026-12-11..22',
+          wall: s.wall,
+          wallStr: `${(s.wall/60).toFixed(1)}m`,
+          cycles: s.cycles,
+          secPerCycle: s.cycles ? +(s.wall / s.cycles).toFixed(2) : null,
+          batch: s.batch,
+          signal: `${fbTxt} · ${s.att}×`,
+          shardRef: s,
+          stages: { download: 740.4, processing: 361.8, prefetch_wait: 336.2, day_write: 315.6, source_resolve: 123.7, conus404_read: 10.6, prev_fmc_search: 2.9 },
+          stagesConcurrent: true
+        });
+      });
+
+      return jobs;
+    }
+
+    function svgSparkline(arr, isBars, strokeColor) {
+      const max = Math.max(...arr), min = isBars ? 0 : Math.min(...arr) - 0.8;
+      const span = Math.max(max - min, 0.01);
+      const w = 64, h = 20;
+      const step = w / arr.length;
+      const y = v => (h - 2) - ((h - 4) * (v - min) / span);
+      if (isBars) {
+        return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="shrink-0 opacity-80" aria-hidden="true">${arr.map((v, i) => `<rect x="${(i * step + 1).toFixed(1)}" y="${y(v).toFixed(1)}" width="${Math.max(2, step - 2).toFixed(1)}" height="${Math.max(1.5, h - 1 - y(v)).toFixed(1)}" rx="1.2" fill="${strokeColor}"/>`).join('')}</svg>`;
+      }
+      const pts = arr.map((v, i) => `${(i * step + step / 2).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+      return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="shrink-0 opacity-90" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${strokeColor}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    }
+
+    function svgDataDonut(segments, centerText, centerColor, title) {
+      const r = 17, c = 2 * Math.PI * r;
+      const total = segments.reduce((s, seg) => s + seg.val, 0) || 1;
+      // Normalize with a small minimum visible arc (3.5%) for non-zero slices
+      const nonZero = segments.filter(s => s.val > 0);
+      const rawPcts = nonZero.map(s => s.val / total);
+      const minPct = nonZero.length > 1 ? 0.045 : 0;
+      const adjusted = rawPcts.map(p => Math.max(p, minPct));
+      const adjSum = adjusted.reduce((a, b) => a + b, 0);
+      const gap = nonZero.length > 1 ? 1.8 : 0;
+
+      let offset = 0;
+      const arcs = nonZero.map((seg, i) => {
+        const len = Math.max(1.5, (adjusted[i] / adjSum) * c - gap);
+        const arc = `<circle cx="22" cy="22" r="${r}" fill="none" stroke="${seg.color}" stroke-width="4.2" stroke-dasharray="${len.toFixed(1)} ${c.toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}" transform="rotate(-90 22 22)"/>`;
+        offset += (adjusted[i] / adjSum) * c;
+        return arc;
+      }).join('');
+
+      return `
+        <svg width="44" height="44" viewBox="0 0 44 44" class="shrink-0" role="img" aria-label="${title}">
+          <title>${title}</title>
+          <circle cx="22" cy="22" r="${r}" fill="none" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-width="4.2"/>
+          ${arcs}
+          <text x="22" y="25.2" text-anchor="middle" fill="${centerColor}" font-size="10" font-weight="700" font-family="JetBrains Mono, monospace">${centerText}</text>
+        </svg>
+      `;
+    }
+
+    // =========================================================================
+    // WALLTIME TREND & MATRIX
+    // =========================================================================
+    function renderWalltimeTrendHTML() {
+      const actual = STATE.hourly.filter(r => !r.boundary);
+      const sliceCount = STATE.trendRange === '24h' ? 24 : STATE.trendRange === '72h' ? 72 : actual.length;
+      const slice = actual.slice(-sliceCount);
+      const walls = slice.map(r => r.wall).filter(v => v !== null);
+      const sorted = [...walls].sort((a, b) => a - b);
+      const med = sorted[Math.floor(sorted.length / 2)] || 16.2;
+      const peak = Math.max(...walls, 26.8);
+
+      const W = 1000, H = 190, minV = 12, maxV = 29;
+      const x = i => (W * (i + 0.5)) / slice.length;
+      const y = v => H - 18 - ((v - minV) / (maxV - minV)) * (H - 30);
+
+      let pathD = '';
+      slice.forEach((r, i) => {
+        if (r.wall !== null) {
+          const cmd = (i === 0 || slice[i - 1].wall === null) ? 'M' : 'L';
+          pathD += `${cmd}${x(i).toFixed(1)} ${y(r.wall).toFixed(1)} `;
+        }
+      });
+
+      const ticks = [14, 18, 22, 26];
+      const xLabels = slice.filter((_, i) => i % Math.max(1, Math.floor(slice.length / 7)) === 0 || i === slice.length - 1);
+
+      return `
+        <div class="flex-1 min-h-[210px] lg:min-h-0 flex flex-col justify-between">
+          <div class="flex items-center justify-between gap-2 text-[11px] shrink-0 mb-1">
+            <div class="flex items-baseline gap-3 mono">
+              <span class="font-bold text-sm">${med.toFixed(2)}s <span class="text-[10px] font-normal text-slate-500">median</span></span>
+              <span class="text-[10.5px] text-slate-500">peak <strong class="text-amber-500">${peak.toFixed(1)}s</strong></span>
+            </div>
+            <div class="inline-flex rounded bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-800 text-[10px] mono">
+              ${['8d', '72h', '24h'].map(r => `<button type="button" data-tr="${r}" class="px-2 py-0.5 rounded cursor-pointer ${STATE.trendRange===r?'bg-orange-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">${r}</button>`).join('')}
+            </div>
+          </div>
+
+          <div class="flex-1 min-h-0 relative flex flex-col">
+            <div class="flex-1 min-h-0 relative pl-8">
+              <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="w-full h-full overflow-visible">
+                ${ticks.map(v => `<line x1="0" y1="${y(v).toFixed(1)}" x2="${W}" y2="${y(v).toFixed(1)}" stroke="currentColor" class="text-slate-200 dark:text-slate-800" stroke-width="1"/>`).join('')}
+                <line x1="0" y1="${y(med).toFixed(1)}" x2="${W}" y2="${y(med).toFixed(1)}" stroke="#10b981" stroke-dasharray="6 4" stroke-width="1.2"/>
+                <path d="${pathD}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linejoin="round"/>
+                ${slice.map((r, i) => {
+                  const sel = STATE.selRun && STATE.selRun.job === r.job;
+                  if (r.wall === null) return `<line x1="${x(i).toFixed(1)}" y1="8" x2="${x(i).toFixed(1)}" y2="${H-16}" stroke="#f43f5e" stroke-width="4"/>`;
+                  if (r.heal) return `<circle cx="${x(i).toFixed(1)}" cy="${y(r.wall).toFixed(1)}" r="${sel?7:5}" fill="#f59e0b" stroke="#fff" stroke-width="1.5"/>`;
+                  if (sel) return `<circle cx="${x(i).toFixed(1)}" cy="${y(r.wall).toFixed(1)}" r="5.5" fill="#f97316" stroke="#fff" stroke-width="1.5"/>`;
+                  return '';
+                }).join('')}
+              </svg>
+              <div class="absolute inset-y-0 left-0 w-7 flex flex-col justify-between py-2 mono text-[9px] text-slate-400 text-right pr-1 pointer-events-none">
+                <span>26s</span><span>22s</span><span>18s</span><span>14s</span>
+              </div>
+              <div class="absolute inset-y-0 left-8 right-0 flex">
+                ${slice.map(r => `<button type="button" data-ov-job="${r.job}" class="flex-1 h-full hover:bg-orange-500/15 cursor-pointer" title="${r.shortLabel} · ${r.wall !== null ? r.wall + 's' : 'MISSED'}"></button>`).join('')}
+              </div>
+            </div>
+            <div class="shrink-0 pl-8 flex items-center justify-between mono text-[9px] text-slate-400 pt-1">
+              ${xLabels.map(r => `<span>${r.day.slice(5)} ${String(r.h).padStart(2,'0')}z</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAlignedHeatmapHTML() {
+      let html = `<div class="flex-1 min-h-0 mobile-scroll-x thin-scroll flex flex-col"><div class="flex-1 min-h-0 flex flex-col mobile-matrix-inner">`;
+      html += `<div class="grid gap-1 items-center shrink-0 mb-1" style="grid-template-columns: 44px repeat(24, minmax(0, 1fr)) 96px;">`;
+      html += `<div class="mono text-[9px] text-slate-400">UTC</div>`;
+      for (let h = 0; h < 24; h++) html += `<div class="mono text-[9px] text-center text-slate-400">${String(h).padStart(2,'0')}</div>`;
+      html += `<div class="mono text-[9px] text-right text-slate-400 pr-1">Index ↗</div></div>`;
+
+      html += `<div class="flex-1 min-h-0 grid grid-rows-8 gap-1">`;
+      [...DAYS].reverse().forEach(day => {
+        const dayRuns = STATE.hourly.filter(r => r.day === day);
+        const cuRuns = CATCHUP_RUNS.filter(c => c.day === day);
+        const hasDeploy = cuRuns.some(c => c.phase !== 'Daily');
+        const hasSupOrFail = cuRuns.some(c => c.status !== 'SUCCEEDED');
+        const cuLabel = hasSupOrFail ? '1 Fail · 2 Sup' : (hasDeploy ? 'Deploy + 2.4m' : `${(cuRuns[0].wall/60).toFixed(1)}m`);
+
+        html += `<div class="grid gap-1 items-stretch min-h-0" style="grid-template-columns: 44px repeat(24, minmax(0, 1fr)) 96px;">`;
+        html += `<div class="mono text-[10px] text-slate-500 dark:text-slate-400 flex items-center">${day.slice(5)}</div>`;
+        dayRuns.forEach(r => {
+          if (r.boundary) {
+            html += `<div class="rounded-xs bg-slate-100 dark:bg-slate-900/60 border border-dashed border-slate-300/60 dark:border-slate-800"></div>`;
+          } else {
+            const sel = STATE.selRun && STATE.selRun.job === r.job;
+            let cls = 'bg-emerald-500 hover:bg-emerald-400';
+            if (r.status === 'MISSED') cls = 'bg-rose-500 text-white font-bold text-[10px]';
+            else if (r.heal) cls = 'bg-amber-400 text-slate-950 font-bold text-[10px]';
+            html += `<button type="button" data-ov-job="${r.job}" class="cell-interactive rounded-xs cursor-pointer flex items-center justify-center ${cls} ${sel ? 'ring-2 ring-orange-400' : ''}" title="${r.shortLabel} · ${r.wall !== null ? r.wall + 's' : 'MISSED'}${r.heal ? ' (+heal)' : ''}">${r.heal ? '+' : r.status === 'MISSED' ? '×' : ''}</button>`;
+          }
+        });
+        const cuCls = hasSupOrFail
+          ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/40'
+          : (hasDeploy ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35' : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30');
+        html += `<button type="button" data-open-index="${day}" class="ml-1 px-1.5 rounded-xs border mono text-[9.5px] font-semibold flex items-center justify-end truncate cursor-pointer hover:border-orange-500 ${cuCls}" title="Index runs · ${day}">${cuLabel}</button>`;
+        html += `</div>`;
+      });
+      html += `</div></div></div>`;
+      return html;
+    }
+
+    function getLatestUnifiedJobs() {
+      const list = [];
+      if (STATE.scenario === 'missed_hour') {
+        list.push({
+          id: 'sim_gap_16z', job: SIM_GAP_TICKET.job, shortLabel: 'Dec 30 · 16z',
+          jobType: 'nelson', typeTag: 'hourly', status: 'MISSED', ts: '12-30 16:50',
+          wallStr: 'MISSED', scope: '16z f00', note: 'MissedCycle · OPEN'
+        });
+      }
+      // Latest hourly runs (Dec 30 17z down to 08z)
+      STATE.hourly.filter(r => !r.boundary && r.status !== 'MISSED').slice(-10).reverse().forEach(r => {
+        list.push({
+          id: r.job, job: r.job, shortLabel: r.shortLabel,
+          jobType: 'nelson', typeTag: 'hourly', status: r.status,
+          ts: `${r.day.slice(5)} ${String(r.h).padStart(2,'0')}:50`,
+          wallStr: `${r.wall.toFixed(2)}s`, scope: `${String(r.h).padStart(2,'0')}z f00`,
+          note: r.heal ? '+heal 14.3s' : 'f00 · OK', hourlyRef: r
+        });
+      });
+      // Latest index catch-up runs
+      CATCHUP_RUNS.slice(0, 3).forEach(c => {
+        list.push({
+          id: c.errId || c.job, job: c.job, shortLabel: `${c.ts.slice(5,10)} · ${c.phase}`,
+          jobType: 'nelson-index-catchup', typeTag: 'catchup', status: c.status,
+          ts: c.ts.slice(5), wallStr: c.wall !== null ? `${(c.wall/60).toFixed(1)}m` : c.runningStr,
+          scope: c.phase, note: c.phase === 'Daily' ? 'daily index' : 'deploy'
+        });
+      });
+      // Most recent backfill milestones
+      list.push(
+        { id: 'bf-tail', job: 'nelson-model-backfill-tail-20261223', shortLabel: 'backfill · tail', jobType: 'nelson-backfill', typeTag: 'backfill', status: 'SUCCEEDED', ts: '12-23 08:42', wallStr: '10.4m', scope: '→ 12-23 08z', note: 'handoff to live' },
+        { id: 'bf-verify', job: 'nelson-model-backfill-verify-20261223', shortLabel: 'backfill · verify', jobType: 'nelson-backfill', typeTag: 'backfill', status: 'SUCCEEDED', ts: '12-23 08:15', wallStr: '2.5m', scope: '171 batches', note: 'all verified' }
+      );
+      return list.sort((a, b) => b.ts.localeCompare(a.ts));
+    }
+
+    function renderSelectedRunSummaryHTML() {
+      const r = STATE.selRun;
+      if (!r) return '';
+      const jobType = r.jobType || (r.isCatchup ? 'nelson-index-catchup' : 'nelson');
+      const recorded = r.ts || (r.day ? `${r.day.slice(5)} ${String(r.h).padStart(2,'0')}:50 UTC` : '—');
+      const duration = r.wallStr || (r.wall !== null && r.wall !== undefined ? (r.isCatchup ? `${(r.wall/60).toFixed(1)}m` : `${r.wall.toFixed(2)}s`) : r.status);
+      const scope = r.scope || (r.isCatchup ? (r.phase || 'Daily') : (r.h !== undefined ? `${String(r.h).padStart(2,'0')}z · f00` : '—'));
+      const note = r.note || (r.status === 'MISSED' ? 'No run record found' : r.heal ? '+heal step (14.3s)' : r.isCatchup ? 'No stage map' : 'Clean run · 0 retries');
+      const targetId = r.id || (r.status === 'MISSED' ? 'sim_gap_16z' : r.job);
+
+      return `
+        <div class="grid grid-cols-2 gap-2 mono text-[10.5px]">
+          <div class="px-2.5 py-2 rounded-md bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+            <span class="text-slate-500 block text-[9px] uppercase">Job Type</span>
+            <strong class="text-slate-800 dark:text-slate-100 truncate block mt-0.5">${jobType}</strong>
+          </div>
+          <div class="px-2.5 py-2 rounded-md bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+            <span class="text-slate-500 block text-[9px] uppercase">Recorded</span>
+            <strong class="text-slate-800 dark:text-slate-100 truncate block mt-0.5">${recorded}</strong>
+          </div>
+          <div class="px-2.5 py-2 rounded-md bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+            <span class="text-slate-500 block text-[9px] uppercase">Duration</span>
+            <strong class="${r.status==='MISSED'?'text-rose-500':r.heal?'text-amber-500':'text-slate-800 dark:text-slate-100'} block mt-0.5">${duration}</strong>
+          </div>
+          <div class="px-2.5 py-2 rounded-md bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800">
+            <span class="text-slate-500 block text-[9px] uppercase">Scope / Signal</span>
+            <strong class="text-slate-800 dark:text-slate-100 truncate block mt-0.5">${scope} · ${note}</strong>
+          </div>
+        </div>
+        ${r.status === 'MISSED' ? `
+          <div class="px-2.5 py-1.5 rounded bg-rose-500/10 border border-rose-500/30 text-[10.5px] text-rose-700 dark:text-rose-300 flex items-center justify-between gap-2">
+            <span>16Z missing (17Z succeeded).</span>
+            <button type="button" data-jump-job="${targetId}" class="mono text-[10px] font-semibold underline shrink-0 cursor-pointer">Open in Jobs ↗</button>
+          </div>
+        ` : ''}
+      `;
+    }
+
+    function renderCadenceCardHTML(missed) {
+      return `
+        <div class="flex flex-col justify-between h-full gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold">Cadence &amp; Schedule</span>
+            <span class="mono text-[10px] ${missed ? 'text-rose-500 font-semibold' : 'text-emerald-500 font-semibold'}">${missed ? '1 gap (24h)' : '0 gaps (24h)'}</span>
+          </div>
+          <div class="space-y-1.5 flex-1 flex flex-col justify-center">
+            <div class="px-2.5 py-1.5 rounded-md bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]">
+              <div class="min-w-0">
+                <div class="font-medium text-slate-800 dark:text-slate-100">Hourly Nelson</div>
+                <div class="mono text-[9.5px] text-slate-500">Last 17z · 21m ago</div>
+              </div>
+              <div class="text-right mono shrink-0">
+                <div class="text-[10.5px] font-semibold text-emerald-600 dark:text-emerald-400">Next 18z</div>
+                <div class="text-[9.5px] text-slate-500">in 38m</div>
+              </div>
+            </div>
+            <button type="button" data-jobs-type="nelson-index-catchup" class="w-full text-left px-2.5 py-1.5 rounded-md bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 flex items-center justify-between gap-2 text-[11px] cursor-pointer">
+              <div class="min-w-0">
+                <div class="font-medium text-slate-800 dark:text-slate-100">Index Catch-up</div>
+                <div class="mono text-[9.5px] text-slate-500">Last 07:52 UTC · 7/7 daily</div>
+              </div>
+              <div class="text-right mono shrink-0">
+                <div class="text-[10.5px] font-semibold text-sky-600 dark:text-sky-400">~07:55 UTC</div>
+                <div class="text-[9.5px] text-slate-500">in 13h 41m</div>
+              </div>
+            </button>
+            <button type="button" data-jump-tab="backfill" class="w-full text-left px-2.5 py-1.5 rounded-md bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 hover:border-sky-500/50 flex items-center justify-between gap-2 text-[11px] cursor-pointer">
+              <div class="min-w-0">
+                <div class="font-medium text-slate-800 dark:text-slate-100">Backfill Handoff</div>
+                <div class="mono text-[9.5px] text-slate-500">171/171 batches · tail done</div>
+              </div>
+              <div class="text-right mono shrink-0">
+                <div class="text-[10.5px] font-semibold text-slate-600 dark:text-slate-300">12-23 08z</div>
+                <div class="text-[9.5px] text-emerald-500">Complete</div>
+              </div>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderUnifiedLatestJobsHTML(clickAction) {
+      const items = getLatestUnifiedJobs();
+      return items.map(j => {
+        const sel = clickAction === 'select' && STATE.selRun && (STATE.selRun.job === j.job || STATE.selRun.id === j.id);
+        const dotCls = j.status === 'SUCCEEDED' ? 'bg-emerald-500' : j.status === 'MISSED' || j.status === 'FAILED' ? 'bg-rose-500' : 'bg-slate-400';
+        const attr = clickAction === 'select' ? `data-latest-sel="${j.id}"` : `data-jump-job="${j.id}"`;
+        return `
+          <button type="button" ${attr} class="w-full text-left px-2.5 py-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800/80 flex items-center justify-between gap-3 mono text-[10.5px] cursor-pointer ${sel ? 'bg-orange-500/10' : ''}">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-1.5 h-1.5 rounded-full shrink-0 ${dotCls}"></span>
+              <span class="font-medium text-slate-800 dark:text-slate-100 truncate">${j.shortLabel}</span>
+              <span class="text-[9.5px] px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 shrink-0">${j.typeTag}</span>
+            </div>
+            <div class="flex items-center gap-3 shrink-0">
+              <span class="text-[10px] text-slate-500 hidden sm:inline">${j.note}</span>
+              <span class="font-semibold w-14 text-right ${j.status === 'MISSED' || j.status === 'FAILED' ? 'text-rose-500' : 'text-slate-600 dark:text-slate-300'}">${j.wallStr}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderSplitBackfillMatrixHTML() {
+      const lens = STATE.bfLens;
+      const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+      let html = `<div class="flex-1 min-h-0 mobile-scroll-x thin-scroll flex flex-col"><div class="flex-1 min-h-0 flex flex-col mobile-bf-inner">`;
+      html += `<div class="grid gap-1 shrink-0 mb-1" style="grid-template-columns: 38px repeat(12, minmax(0, 1fr));"><div></div>` +
+        months.map(m => `<div class="mono text-[9px] text-center text-slate-400">${m}</div>`).join('') + `</div>`;
+
+      html += `<div class="flex-1 min-h-0 grid gap-1" style="grid-template-rows: repeat(13, minmax(0, 1fr));">`;
+      for (let y = 2014; y <= 2026; y++) {
+        html += `<div class="grid gap-1 items-stretch min-h-0" style="grid-template-columns: 38px repeat(12, minmax(0, 1fr));">`;
+        html += `<div class="mono text-[10px] text-slate-500 dark:text-slate-400 flex items-center">${y}</div>`;
+        for (let m = 1; m <= 12; m++) {
+          const ym = `${y}-${String(m).padStart(2,'0')}`;
+          const shards = SHARD_DATA.map[ym];
+          if (!shards) {
+            html += `<div class="rounded-xs bg-slate-100 dark:bg-slate-900/50 border border-dashed border-slate-300/60 dark:border-slate-800"></div>`;
+            continue;
+          }
+          html += `<div class="flex gap-0.5 min-w-0 h-full">`;
+          shards.forEach(s => {
+            const sel = STATE.selShard === s.batch;
+            const multi = shards.length > 1;
+            let cls = 'bg-emerald-500/85 text-slate-950';
+            let txt = multi ? '' : '✓';
+            if (lens === 'source') {
+              txt = multi ? '' : (s.src === 'hrrr' ? 'H' : s.src === 'conus' ? 'C' : '');
+              cls = s.src === 'hrrr' ? 'bg-sky-500 text-white font-semibold' : s.src === 'conus' ? 'bg-amber-500 text-slate-950 font-semibold' : 'bg-emerald-500/80 text-slate-950';
+            } else if (lens === 'retries') {
+              txt = multi ? '' : `${s.att}×`;
+              cls = s.att >= 5 ? 'bg-rose-500 text-white font-bold' : s.att === 4 ? 'bg-amber-500 text-slate-950 font-semibold' : s.att === 3 ? 'bg-amber-400/75 text-slate-950' : s.att === 2 ? 'bg-sky-500/75 text-white' : 'bg-emerald-500/80 text-slate-950';
+            }
+            html += `<button type="button" data-bf-id="${s.batch}" class="cell-interactive flex-1 min-w-[3px] rounded-xs mono text-[9px] flex items-center justify-center cursor-pointer ${cls} ${sel ? 'ring-2 ring-white dark:ring-orange-400' : ''}" title="${s.batch} · ${s.att} attempts · ${s.wall}s">${txt}</button>`;
+          });
+          html += `</div>`;
+        }
+        html += `</div>`;
+      }
+      html += `</div></div></div>`;
+      return html;
+    }
+
+    function renderSplitIndexChartHTML() {
+      const deployRuns = CATCHUP_RUNS.filter(c => c.phase !== 'Daily').reverse();
+      const dailyRuns = CATCHUP_RUNS.filter(c => c.phase === 'Daily').reverse();
+      const maxMin = 3.0;
+      return `
+        <div class="flex flex-col gap-2 flex-1 min-h-0">
+          <div class="grid grid-cols-4 gap-1.5 shrink-0">
+            ${deployRuns.map(r => {
+              const cls = r.status === 'SUCCEEDED' ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/30' : r.status === 'FAILED' ? 'text-rose-600 dark:text-rose-400 bg-rose-500/10 border-rose-500/30 hover:border-rose-500 cursor-pointer' : 'text-slate-500 dark:text-slate-300 bg-slate-500/10 border-slate-500/30';
+              const tag = r.errId ? `button type="button" data-jump-err="${r.errId}"` : 'div';
+              const endTag = r.errId ? 'button' : 'div';
+              return `
+                <${tag} class="text-left p-1.5 rounded border ${cls} mono text-[9px] leading-tight">
+                  <div class="opacity-80">${r.ts.slice(5)}</div>
+                  <div class="font-bold text-[10px] mt-0.5">${r.wall ? (r.wall/60).toFixed(1)+'m' : 'null'}</div>
+                  <div class="font-semibold mt-0.5">${r.status}${r.errId ? ' ↗' : ''}</div>
+                </${endTag}>
+              `;
+            }).join('')}
+          </div>
+          <div class="flex-1 min-h-0 flex flex-col rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 px-2.5 pt-2 pb-1.5">
+            <div class="flex items-center justify-between text-[10px] mb-1 shrink-0">
+              <span class="font-semibold text-slate-600 dark:text-slate-300">Daily (0–3m)</span>
+              <span class="mono text-sky-600 dark:text-sky-400 font-semibold">med 2.56m</span>
+            </div>
+            <div class="flex-1 min-h-[60px] grid grid-cols-7 gap-2 items-end relative border-b border-slate-300 dark:border-slate-700 pt-3">
+              <div class="absolute left-0 right-0 border-t border-dashed border-amber-500/70 pointer-events-none" style="bottom:${(2.56/maxMin*100).toFixed(0)}%"></div>
+              ${dailyRuns.map(r => {
+                const m = r.wall / 60;
+                const pct = Math.min(96, (m / maxMin) * 100);
+                return `
+                  <div class="h-full flex flex-col items-center justify-end gap-0.5" title="${r.job} · ${r.wall}s">
+                    <span class="mono text-[9px] text-slate-500 dark:text-slate-400">${m.toFixed(1)}m</span>
+                    <div class="w-4/5 max-w-[26px] rounded-t bg-sky-500/85" style="height:${pct.toFixed(0)}%"></div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+            <div class="grid grid-cols-7 gap-2 pt-1 shrink-0">
+              ${dailyRuns.map(r => `<div class="mono text-[9px] text-center text-slate-400">${r.day.slice(5)}</div>`).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBfStageBarsHTML() {
+      const bfStages = [['download', 740.4], ['processing', 361.8], ['prefetch_wait', 336.2], ['day_write', 315.6], ['source_resolve', 123.7], ['conus404_read', 10.6], ['prev_fmc_search', 2.9]];
+      return bfStages.map(([k, v]) => `
+        <div class="flex items-center gap-2 mono text-[10px]">
+          <span class="w-24 truncate text-slate-500 dark:text-slate-400">${k}</span>
+          <div class="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div class="bg-sky-500 h-full rounded-full" style="width:${(v/740.4*100).toFixed(0)}%"></div>
+          </div>
+          <span class="w-12 text-right">${v}s</span>
+        </div>
+      `).join('');
+    }
+
+    function renderShardLinkedErrorsHTML(batch) {
+      const linked = BASE_ERRORS.filter(e => e.batch === batch);
+      if (!linked.length) return '';
+      return `
+        <div class="flex items-center gap-1.5 flex-wrap pt-1">
+          ${linked.map(e => `<button type="button" data-jump-err="${e.id}" class="mono text-[10px] px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 font-semibold cursor-pointer">${e.type} ↗</button>`).join('')}
+        </div>
+      `;
+    }
+
+    function openIndexModal(dayFilter) {
+      const modal = document.getElementById('indexModal');
+      const isAll = !dayFilter || dayFilter === 'ALL';
+      const rows = isAll ? CATCHUP_RUNS : CATCHUP_RUNS.filter(c => c.day === dayFilter);
+      const daily = rows.filter(r => r.phase === 'Daily');
+      const deploy = rows.filter(r => r.phase !== 'Daily');
+
+      modal.innerHTML = `
+        <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+          <div>
+            <h3 class="text-sm font-semibold">Index Catch-up ${isAll ? '(All 11)' : '· ' + dayFilter}</h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Separate scales: Daily (0–3m) vs Deploy (0–62m) · No stage timings</p>
+          </div>
+          <div class="flex items-center gap-2">
+            ${!isAll ? `<button type="button" id="btnModalAllIndex" class="mono text-[10.5px] px-2.5 py-1 rounded border border-slate-200 dark:border-slate-700 hover:border-orange-500 cursor-pointer">All 11</button>` : ''}
+            <button type="button" id="btnCloseIndexModal" class="mono text-xs px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 cursor-pointer">Close ×</button>
+          </div>
+        </div>
+        <div class="p-4 space-y-3 overflow-y-auto max-h-[70vh] thin-scroll text-xs">
+          ${daily.length ? `
+            <div>
+              <div class="mono text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1.5">Daily (${daily.length})</div>
+              <div class="space-y-1.5">
+                ${daily.map(r => `
+                  <div class="grid grid-cols-12 items-center gap-2 py-1.5 px-2.5 rounded bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+                    <div class="col-span-5 mono text-[10.5px] truncate">${r.job}</div>
+                    <div class="col-span-4 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-sky-500" style="width:${(r.wall/180*100).toFixed(0)}%"></div></div>
+                    <div class="col-span-2 mono text-[10.5px] text-right">${(r.wall/60).toFixed(2)}m</div>
+                    <div class="col-span-1 text-right mono text-[10px] text-emerald-500 font-semibold">OK</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+          ${deploy.length ? `
+            <div>
+              <div class="mono text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1.5">Deploy &amp; Backfill (${deploy.length})</div>
+              <div class="space-y-1.5">
+                ${deploy.map(r => `
+                  <div class="grid grid-cols-12 items-center gap-2 py-1.5 px-2.5 rounded bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+                    <div class="col-span-5 mono text-[10.5px] truncate">${r.job}</div>
+                    <div class="col-span-4 h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">${r.wall ? `<div class="h-full ${r.status==='FAILED'?'bg-rose-500':'bg-emerald-500'}" style="width:${(r.wall/3700*100).toFixed(0)}%"></div>` : ''}</div>
+                    <div class="col-span-1 mono text-[10px] text-right text-slate-500">${r.wall ? (r.wall/60).toFixed(1)+'m' : r.runningStr}</div>
+                    <div class="col-span-2 text-right">
+                      ${r.errId ? `<button type="button" data-modal-err="${r.errId}" class="mono text-[10px] font-semibold text-rose-500 hover:underline cursor-pointer">Failed ↗</button>` : `<span class="mono text-[10px] font-semibold ${r.status==='SUCCEEDED'?'text-emerald-500':'text-slate-400'}">${r.status}</span>`}
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+
+      modal.querySelector('#btnCloseIndexModal').addEventListener('click', () => modal.close());
+      const allBtn = modal.querySelector('#btnModalAllIndex');
+      if (allBtn) allBtn.addEventListener('click', () => openIndexModal('ALL'));
+      modal.querySelectorAll('[data-modal-err]').forEach(b => b.addEventListener('click', () => {
+        modal.close();
+        STATE.selJobId = b.dataset.modalErr;
+        STATE.jobStatusFilter = 'ALL';
+        STATE.jobTypeFilter = 'ALL';
+        STATE.jobSearch = '';
+        STATE.tab = 'jobs';
+        render();
+      }));
+
+      if (!modal.open) modal.showModal();
+    }
+
+    function updateHeaderStatus() {
+      const actual = STATE.hourly.filter(r => !r.boundary);
+      const missed = actual.filter(r => r.status === 'MISSED').length;
+      const openStale = STATE.excludeSuperseded ? 0 : CATCHUP_RUNS.filter(c => c.rawStatus === 'STALE' && c.hours >= STATE.staleCutoff).length;
+      const totalOpen = missed + openStale;
+
+      const hdr = document.getElementById('headerStatusPill');
+      const badge = document.getElementById('navJobsBadge');
+      if (totalOpen > 0) {
+        hdr.className = 'hidden sm:inline-flex items-center gap-1.5 mono text-[10px] font-medium px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30 shrink-0';
+        hdr.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>${totalOpen} Open</span>`;
+        badge.textContent = `${totalOpen} open`;
+        badge.className = 'mono text-[10px] px-1.5 py-0.2 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400';
+      } else {
+        hdr.className = 'hidden sm:inline-flex items-center gap-1.5 mono text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 shrink-0';
+        hdr.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>0 Open</span>`;
+        badge.textContent = '550';
+        badge.className = 'mono text-[10px] px-1.5 py-0.2 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+      }
+    }
+
+    // =========================================================================
+    // OPTION 1 — CLEAN COCKPIT (Minimal Text, Every Top Card Interactive)
+    // =========================================================================
+    function renderOption1() {
+      const actual = STATE.hourly.filter(r => !r.boundary);
+      const ok = actual.filter(r => r.status === 'SUCCEEDED').length;
+      const missed = actual.length - ok;
+      const trendOn = STATE.ovMainMode === 'trend';
+      const hourlySpark = svgSparkline(actual.map(r => r.wall).filter(Boolean).filter((v, i) => i % 5 === 0 || v > 20), false, trendOn ? '#f97316' : '#10b981');
+      const dailySpark = svgSparkline(CATCHUP_RUNS.filter(c => c.phase === 'Daily').map(c => c.wall).reverse(), true, '#38bdf8');
+      const bfSpark = svgSparkline(Array.from({length: 13}, (_, i) => SHARD_DATA.flat.filter(s => s.batch.startsWith(String(2014 + i))).length), true, '#38bdf8');
+
+      if (STATE.tab === 'overview') {
+        const selId = STATE.selRun ? (STATE.selRun.id || (STATE.selRun.status === 'MISSED' ? 'sim_gap_16z' : STATE.selRun.job)) : 'nelson-model-20261230-17z-f00';
+        const selLabel = STATE.selRun ? `${STATE.selRun.shortLabel || STATE.selRun.job} · ${STATE.selRun.wall !== null && STATE.selRun.wall !== undefined ? STATE.selRun.wall.toFixed(2) + 's' : STATE.selRun.status}` : '';
+        return `
+          <section class="h-full min-h-0 flex flex-col gap-3">
+            <!-- 3 Data-Driven Donut Status Cards (Left: Donut -> Jobs by type | Right: Sparkline -> View) -->
+            <div class="shrink-0 grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div class="rounded-lg border ${trendOn ? 'border-orange-500 ring-1 ring-orange-500/30' : 'border-slate-200 dark:border-slate-800'} bg-white dark:bg-[#111827] px-3 py-2 flex items-center justify-between gap-2 transition-colors">
+                <button type="button" data-jobs-type="nelson" class="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-md px-1 py-0.5 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 transition-colors cursor-pointer group" title="View Hourly Nelson jobs">
+                  ${svgDataDonut(
+                    [{ val: ok - 1, color: '#10b981' }, { val: 1, color: '#f59e0b' }, { val: missed, color: '#f43f5e' }],
+                    missed ? '99%' : '100%',
+                    missed ? '#f43f5e' : '#10b981',
+                    missed ? `${ok - 1} OK · 1 +heal · ${missed} missed — Click to filter Jobs` : `${ok - 1} OK · 1 +heal · 0 missed — Click to filter Jobs`
+                  )}
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-orange-500 truncate">Hourly Nelson</span>
+                    </div>
+                    <div class="flex items-center gap-1 mono text-[10.5px] ${missed ? 'text-rose-500 font-semibold' : 'text-emerald-600 dark:text-emerald-400'} mt-0.5">
+                      <span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full text-[9px] font-bold shrink-0 ${missed ? 'bg-rose-500/20 text-rose-500' : 'bg-emerald-500/20 text-emerald-500'}">${missed ? '!' : '✓'}</span>
+                      <span class="truncate">${missed ? '1 gap · 16z' : 'Healthy · 16.2s'}</span>
+                    </div>
+                  </div>
+                </button>
+                <button type="button" data-ovmode="${trendOn ? 'matrix' : 'trend'}" class="flex flex-col items-end gap-1 shrink-0 rounded-md px-1.5 py-1 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 transition-colors cursor-pointer group" title="Toggle Hourly Walltime Trend">
+                  <span class="mono text-[10px] font-semibold ${trendOn ? 'text-orange-500' : 'text-sky-500 group-hover:text-orange-500'}">${trendOn ? 'Matrix ↗' : 'Trend ↗'}</span>
+                  ${hourlySpark}
+                </button>
+              </div>
+
+              <button type="button" data-jobs-type="nelson-index-catchup" class="text-left rounded-lg border border-slate-200 dark:border-slate-800 hover:border-sky-500/60 bg-white dark:bg-[#111827] px-3.5 py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer group" title="View Index Catch-up jobs">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  ${svgDataDonut(
+                    [{ val: 8, color: '#10b981' }, { val: 2, color: '#64748b' }, { val: 1, color: '#f43f5e' }],
+                    '73%',
+                    '#10b981',
+                    '8 succeeded (7 daily + 1 deploy) · 2 superseded · 1 retried fail — Click to filter Jobs'
+                  )}
+                  <div class="min-w-0">
+                    <div class="text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-sky-500 truncate">Index Catch-up</div>
+                    <div class="flex items-center gap-1 mono text-[10.5px] text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      <span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[9px] font-bold shrink-0">✓</span>
+                      <span class="truncate">Daily OK · 2.6m</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex flex-col items-end gap-1 shrink-0">
+                  <span class="mono text-[10px] font-semibold text-slate-400 group-hover:text-sky-500">Jobs ↗</span>
+                  ${dailySpark}
+                </div>
+              </button>
+
+              <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3 py-2 flex items-center justify-between gap-2 transition-colors">
+                <button type="button" data-jobs-type="nelson-backfill" class="flex items-center gap-2.5 min-w-0 flex-1 text-left rounded-md px-1 py-0.5 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 transition-colors cursor-pointer group" title="View Backfill Archive jobs">
+                  ${svgDataDonut(
+                    [{ val: 356, color: '#10b981' }, { val: 6, color: '#f43f5e' }],
+                    '98%',
+                    '#10b981',
+                    '356 succeeded · 6 retried fail · 171/171 batches complete — Click to filter Jobs'
+                  )}
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="text-xs font-semibold text-slate-800 dark:text-slate-100 group-hover:text-sky-500 truncate">Backfill Archive</span>
+                    </div>
+                    <div class="flex items-center gap-1 mono text-[10.5px] text-emerald-600 dark:text-emerald-400 mt-0.5">
+                      <span class="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-emerald-500/20 text-emerald-500 text-[9px] font-bold shrink-0">✓</span>
+                      <span class="truncate">Complete · 13.9m</span>
+                    </div>
+                  </div>
+                </button>
+                <button type="button" data-jump-tab="backfill" class="flex flex-col items-end gap-1 shrink-0 rounded-md px-1.5 py-1 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 transition-colors cursor-pointer group" title="Open Backfill &amp; History grid">
+                  <span class="mono text-[10px] font-semibold text-slate-400 group-hover:text-sky-500">Grid ↗</span>
+                  ${bfSpark}
+                </button>
+              </div>
+            </div>
+
+            <!-- Full-Width Clean Matrix / Walltime Trend -->
+            <div class="flex-[1.45] min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-3 flex flex-col">
+              <div class="shrink-0 flex items-center justify-between gap-2 mb-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <h2 class="text-xs sm:text-sm font-semibold shrink-0">${trendOn ? 'Hourly Walltime Trend' : 'Cycle Coverage'}</h2>
+                  ${selLabel ? `<button type="button" data-jump-job="${selId}" class="hidden sm:inline-flex items-center gap-1 mono text-[10px] px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 hover:text-orange-500 border border-slate-200 dark:border-slate-700 cursor-pointer truncate">${selLabel} ↗</button>` : ''}
+                </div>
+                <div class="flex items-center gap-3 shrink-0">
+                  ${!trendOn ? `
+                    <div class="hidden md:flex items-center gap-2.5 text-[10px] text-slate-500 dark:text-slate-400">
+                      <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-emerald-500"></span>OK</span>
+                      <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-amber-400"></span>+heal</span>
+                      <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-rose-500"></span>Gap</span>
+                      <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs border border-dashed border-slate-400/70"></span>Not due</span>
+                    </div>
+                  ` : ''}
+                  <div class="inline-flex rounded bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-800 text-[10px] mono">
+                    <button type="button" data-ovmode="matrix" class="px-2 py-0.5 rounded cursor-pointer ${!trendOn?'bg-orange-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">Matrix</button>
+                    <button type="button" data-ovmode="trend" class="px-2 py-0.5 rounded cursor-pointer ${trendOn?'bg-orange-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">Trend</button>
+                  </div>
+                </div>
+              </div>
+              <div class="flex-1 min-h-0 flex flex-col">${trendOn ? renderWalltimeTrendHTML() : renderAlignedHeatmapHTML()}</div>
+            </div>
+
+            <!-- Bottom Row (Winning Design): Cadence & Schedule + Unified Latest Jobs -->
+            <div class="flex-[0.85] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
+              <div class="lg:col-span-5 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-3 flex flex-col">
+                ${renderCadenceCardHTML(missed)}
+              </div>
+
+              <div class="lg:col-span-7 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-3 flex flex-col">
+                <div class="shrink-0 flex items-center justify-between gap-2 mb-1.5">
+                  <span class="text-xs font-semibold">Latest Jobs</span>
+                  <button type="button" data-jump-tab="jobs" class="mono text-[10px] text-sky-500 hover:underline cursor-pointer">All 550 ↗</button>
+                </div>
+                <div class="flex-1 min-h-0 max-h-[280px] lg:max-h-none overflow-y-auto thin-scroll space-y-0.5 pr-1">${renderUnifiedLatestJobsHTML('open')}</div>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      if (STATE.tab === 'backfill') {
+        const sh = SHARD_DATA.flat.find(x => x.batch === STATE.selShard) || SHARD_DATA.flat[0];
+        return `
+          <section class="h-full min-h-0 flex flex-col gap-3">
+            <div class="shrink-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-4 flex-wrap text-xs mono">
+                <span><strong class="text-emerald-600 dark:text-emerald-400">171/171</strong> batches</span>
+                <span class="text-slate-500">182 retries · 6 recovered</span>
+                <span class="text-slate-500"><strong class="text-sky-500">2,087</strong> HRRR · <strong class="text-amber-500">28</strong> CONUS404</span>
+              </div>
+              <div class="inline-flex rounded-md bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-800 text-[11px] mono">
+                <button type="button" data-bf-lens="source" class="px-2.5 py-0.5 rounded cursor-pointer ${STATE.bfLens==='source'?'bg-orange-500 text-white font-semibold':'text-slate-600 dark:text-slate-300'}">Source</button>
+                <button type="button" data-bf-lens="retries" class="px-2.5 py-0.5 rounded cursor-pointer ${STATE.bfLens==='retries'?'bg-orange-500 text-white font-semibold':'text-slate-600 dark:text-slate-300'}">Attempts</button>
+                <button type="button" data-bf-lens="coverage" class="px-2.5 py-0.5 rounded cursor-pointer ${STATE.bfLens==='coverage'?'bg-orange-500 text-white font-semibold':'text-slate-600 dark:text-slate-300'}">Coverage</button>
+              </div>
+            </div>
+
+            <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
+              <div class="lg:col-span-8 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-3.5 flex flex-col">
+                <div class="shrink-0 flex items-center justify-between mb-2">
+                  <h2 class="text-xs sm:text-sm font-semibold">Backfill Batches (2014–2026)</h2>
+                  <span class="mono text-[10px] text-slate-400">${STATE.bfLens==='source'?'Green: primary · Blue: HRRR · Amber: CONUS404':STATE.bfLens==='retries'?'1× green · 2× blue · 3–4× amber · 7× red':'Split cells = multi-batch months'}</span>
+                </div>
+                <div class="flex-1 min-h-0 flex flex-col">${renderSplitBackfillMatrixHTML()}</div>
+              </div>
+
+              <div class="lg:col-span-4 min-h-0 flex flex-col gap-3">
+                <div class="shrink-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-3.5 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="mono text-sm font-bold">${sh.batch}</span>
+                    <span class="mono text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">SUCCEEDED</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-1.5 mono text-[11px]">
+                    <div class="p-1.5 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="text-slate-500 block text-[9px]">ATTEMPTS</span><strong>${sh.att}${sh.failed ? ` (${sh.failed} fail)` : ''}</strong></div>
+                    <div class="p-1.5 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="text-slate-500 block text-[9px]">WALLTIME</span><strong>${sh.wall}s</strong></div>
+                    <div class="p-1.5 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="text-slate-500 block text-[9px]">CYCLES</span><strong>${sh.cycles}</strong></div>
+                    <div class="p-1.5 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="text-slate-500 block text-[9px]">FALLBACKS</span><strong>${sh.hrrr_fb}h / ${sh.conus_fb}c</strong></div>
+                  </div>
+                  ${renderShardLinkedErrorsHTML(sh.batch)}
+                </div>
+
+                <div class="flex-1 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-3.5 flex flex-col">
+                  <div class="shrink-0 flex items-center justify-between gap-2 mb-2">
+                    <h3 class="text-xs font-semibold">${STATE.bfRightMode==='stages'?'Stage Medians':'Index Runs'}</h3>
+                    <div class="inline-flex rounded bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-800 text-[10px] mono">
+                      <button type="button" data-bf-rm="stages" class="px-2 py-0.5 rounded cursor-pointer ${STATE.bfRightMode==='stages'?'bg-orange-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">Stages</button>
+                      <button type="button" data-bf-rm="index" class="px-2 py-0.5 rounded cursor-pointer ${STATE.bfRightMode==='index'?'bg-orange-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">Index</button>
+                    </div>
+                  </div>
+                  ${STATE.bfRightMode === 'stages'
+                    ? `<div class="space-y-1.5 flex-1">${renderBfStageBarsHTML()}</div><div class="mt-2 text-[10px] text-slate-500 mono">Stages overlap (med wall 835.2s) · tail 624.9s · 7 reg · 1 ver</div>`
+                    : renderSplitIndexChartHTML()
+                  }
+                </div>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      return renderJobsTabHTML();
+    }
+
+    function renderJobCrossLinkBtn(j) {
+      if (j.status === 'MISSED' || (j.err && j.err.isOpenGap)) {
+        return `<button type="button" data-jump-cycle="nelson-model-20261230-16z-f00" class="mono text-[10px] font-semibold text-orange-500 hover:underline cursor-pointer">16Z in Matrix ↗</button>`;
+      }
+      if (j.hourlyRef) {
+        return `<button type="button" data-jump-cycle="${j.job}" class="mono text-[10px] font-semibold text-sky-500 hover:underline cursor-pointer">Cycle in Matrix ↗</button>`;
+      }
+      if (j.shardRef || (j.jobType === 'nelson-backfill' && j.batch && j.batch.includes(':'))) {
+        return `<button type="button" data-jump-shard="${j.batch}" class="mono text-[10px] font-semibold text-sky-500 hover:underline cursor-pointer">Batch ${j.batch} ↗</button>`;
+      }
+      if (j.isCatchup) {
+        return `<button type="button" data-open-index="${j.day || 'ALL'}" class="mono text-[10px] font-semibold text-sky-500 hover:underline cursor-pointer">${j.day ? j.day.slice(5) + ' Index' : 'All Index'} ↗</button>`;
+      }
+      return '';
+    }
+
+    function renderJobDetailBodyHTML(j) {
+      // Failed or Missed -> error card + traceback
+      if (j.err) {
+        const e = j.err;
+        return `
+          <div class="shrink-0 flex items-center justify-between gap-2 text-[11px]">
+            <span class="mono font-bold text-rose-600 dark:text-rose-400">${e.type}</span>
+            <span class="mono text-[10px] px-1.5 py-0.5 rounded font-semibold ${e.isOpenGap ? 'bg-rose-500 text-white' : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'}">${e.retriedNote}</span>
+          </div>
+          <div class="shrink-0 text-[11px] text-sky-700 dark:text-sky-300">${e.fix}</div>
+          <pre id="jobCopyPre" class="flex-1 min-h-[160px] max-h-[260px] lg:min-h-0 lg:max-h-none overflow-auto thin-scroll mono text-[10.5px] p-3 rounded-lg bg-slate-950 text-slate-200 border border-slate-800 leading-relaxed">${e.tb}</pre>
+        `;
+      }
+
+      // Stuck / Superseded
+      if (j.rawStatus === 'STALE') {
+        return `
+          <div class="shrink-0 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-amber-700 dark:text-amber-300">No final record written (${j.runningStr})</span>
+              <span class="mono text-[10px] px-1.5 py-0.5 rounded ${STATE.excludeSuperseded?'bg-slate-500/20 text-slate-500 dark:text-slate-300':'bg-amber-500/20 text-amber-500'} font-semibold">${STATE.excludeSuperseded?'SUPERSEDED':'STALE'}</span>
+            </div>
+            <p class="text-slate-600 dark:text-slate-300">A later <span class="mono">nelson-index-catchup</span> run (<span class="mono">deploy20261224044229</span>) succeeded, superseding this stuck record.</p>
+            <div class="flex items-center gap-3 pt-1 mono text-[10px] text-slate-500">
+              <span>Stale threshold:</span>
+              <input id="staleSlider" type="range" min="1" max="12" value="${STATE.staleCutoff}" class="w-20 accent-orange-500 cursor-pointer" />
+              <span class="font-bold text-amber-500">${STATE.staleCutoff}h</span>
+            </div>
+          </div>
+          <pre id="jobCopyPre" class="flex-1 min-h-[160px] max-h-[260px] lg:min-h-0 lg:max-h-none overflow-auto thin-scroll mono text-[10.5px] p-3 rounded-lg bg-slate-950 text-slate-300 border border-slate-800 leading-relaxed">${JSON.stringify({ job: j.job, job_type: j.jobType, status: j.status, raw_status: 'STALE', started_utc: j.ts, elapsed: j.runningStr, stage_seconds_map: null, exit_code: null }, null, 2)}</pre>
+        `;
+      }
+
+      // Succeeded with stages (hourly nelson or backfill shard)
+      if (j.stages) {
+        const entries = Object.entries(j.stages).filter(([,v]) => v > 0).sort((a,b) => b[1] - a[1]);
+        const maxV = Math.max(...entries.map(e => e[1]), 1);
+        return `
+          <div class="shrink-0 flex items-center justify-between text-[10.5px] mono text-slate-500">
+            <span>${j.stagesConcurrent ? 'Stage Medians (concurrent)' : 'Stage Timing'}</span>
+            <span>${j.shardRef ? `HRRR:${j.shardRef.hrrr_fb} · C404:${j.shardRef.conus_fb} · ${j.shardRef.att}× att` : 'f00 · record_status OK'}</span>
+          </div>
+          <div class="shrink-0 space-y-1.5">
+            ${entries.map(([k, v]) => `
+              <div class="flex items-center gap-2 mono text-[10.5px]">
+                <span class="w-28 truncate text-slate-500 dark:text-slate-400">${k}</span>
+                <div class="flex-1 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div class="${k === 'heal' ? 'bg-amber-400' : j.stagesConcurrent ? 'bg-sky-500' : 'bg-orange-500'} h-full rounded-full" style="width:${(v/maxV*100).toFixed(0)}%"></div>
+                </div>
+                <span class="w-12 text-right">${v.toFixed(2)}s</span>
+              </div>
+            `).join('')}
+          </div>
+          <pre id="jobCopyPre" class="flex-1 min-h-[160px] max-h-[260px] lg:min-h-0 lg:max-h-none overflow-auto thin-scroll mono text-[10px] p-3 rounded-lg bg-slate-950 text-slate-300 border border-slate-800 leading-relaxed">${JSON.stringify({ job: j.job, job_type: j.jobType, status: j.status, recorded_utc: j.ts, walltime_s: j.wall, batch: j.batch, ...(j.shardRef ? { cycles: j.shardRef.cycles, attempts: j.shardRef.att, hrrr_fallback: j.shardRef.hrrr_fb, conus404_fallback: j.shardRef.conus_fb } : { forecast_hour: 0 }), record_status: 'OK', exit_code: null }, null, 2)}</pre>
+        `;
+      }
+
+      // Succeeded without stage_seconds_map (catch-up daily/deploy, tail, verify, register)
+      return `
+        <div class="shrink-0 p-2.5 rounded-lg bg-sky-500/10 border border-sky-500/25 text-[11px] text-sky-800 dark:text-sky-300">
+          ${j.isCatchup ? '<span class="mono">stage_seconds_map</span> is NULL on index catch-up runs.' : `Utility action (<span class="mono">${j.batch}</span>) — excluded from 171-batch count.`}
+        </div>
+        <pre id="jobCopyPre" class="flex-1 min-h-[160px] max-h-[260px] lg:min-h-0 lg:max-h-none overflow-auto thin-scroll mono text-[10.5px] p-3 rounded-lg bg-slate-950 text-slate-300 border border-slate-800 leading-relaxed">${JSON.stringify({ job: j.job, job_type: j.jobType, status: j.status, recorded_utc: j.ts, walltime_s: j.wall, scope: j.batch, stage_seconds_map: null, record_status: 'OK', exit_code: null }, null, 2)}</pre>
+      `;
+    }
+
+    function renderJobsSummaryStripHTML(filtered) {
+      const total = filtered.length;
+      const ok = filtered.filter(j => j.status === 'SUCCEEDED').length;
+      const fail = filtered.filter(j => j.status === 'FAILED' || j.status === 'MISSED').length;
+      const sup = filtered.filter(j => j.rawStatus === 'STALE').length;
+      const pctOk = total ? Math.round((ok / total) * 100) : 0;
+
+      const cHourly = filtered.filter(j => j.jobType === 'nelson').length;
+      const cBackfill = filtered.filter(j => j.jobType === 'nelson-backfill').length;
+      const cCatchup = filtered.filter(j => j.jobType === 'nelson-index-catchup').length;
+      const safeT = total || 1;
+
+      // Extrapolated sec / cycle across filtered jobs with known hourly coverage
+      const calcMed = arr => {
+        if (!arr.length) return null;
+        const s = [...arr].sort((a, b) => a - b);
+        return s[Math.floor(s.length / 2)];
+      };
+      const spcAll = filtered.map(j => j.secPerCycle).filter(v => v !== null && v !== undefined);
+      const spcHourly = filtered.filter(j => j.jobType === 'nelson' && j.secPerCycle != null).map(j => j.secPerCycle);
+      const spcCatchup = filtered.filter(j => j.jobType === 'nelson-index-catchup' && j.secPerCycle != null).map(j => j.secPerCycle);
+      const spcBackfill = filtered.filter(j => j.jobType === 'nelson-backfill' && j.secPerCycle != null).map(j => j.secPerCycle);
+
+      const medAll = calcMed(spcAll);
+      const singleType = STATE.jobTypeFilter !== 'ALL';
+      const bars = [
+        { label: 'backfill', val: calcMed(spcBackfill), color: 'bg-sky-500' },
+        { label: 'catchup', val: calcMed(spcCatchup), color: 'bg-amber-400' },
+        { label: 'hourly', val: calcMed(spcHourly), color: 'bg-emerald-500' }
+      ].filter(b => b.val !== null);
+      const maxBar = Math.max(...bars.map(b => b.val), 1);
+
+      return `
+        <div class="shrink-0 grid grid-cols-1 md:grid-cols-3 gap-3">
+          <!-- Card 1: Outcome Mix Donut -->
+          <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-2 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              ${svgDataDonut(
+                total ? [{ val: ok, color: '#10b981' }, { val: sup, color: '#64748b' }, { val: fail, color: '#f43f5e' }] : [{ val: 1, color: '#475569' }],
+                total ? `${pctOk}%` : '—',
+                fail > 0 && ok === 0 ? '#f43f5e' : '#10b981',
+                `${ok} succeeded · ${fail} failed · ${sup} superseded (${total} shown)`
+              )}
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Filtered Outcomes</div>
+                <div class="mono text-[10.5px] text-slate-500 mt-0.5 truncate">${total} jobs shown</div>
+              </div>
+            </div>
+            <div class="flex flex-col items-end gap-0.5 mono text-[10px] shrink-0">
+              <span class="text-emerald-600 dark:text-emerald-400 font-semibold">${ok} OK</span>
+              <span class="${fail ? 'text-rose-500 font-semibold' : 'text-slate-400'}">${fail} fail${sup ? ` · ${sup} sup` : ''}</span>
+            </div>
+          </div>
+
+          <!-- Card 2: Pipeline Split Stacked Bar -->
+          <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-2 flex flex-col justify-between gap-1.5">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-800 dark:text-slate-100">Pipeline Split</span>
+              <span class="mono text-[10px] text-slate-500">${STATE.jobTypeFilter === 'ALL' ? 'all types' : STATE.jobTypeFilter}</span>
+            </div>
+            <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex">
+              ${cHourly ? `<div class="h-full bg-emerald-500" style="width:${(cHourly/safeT*100).toFixed(1)}%" title="nelson: ${cHourly}"></div>` : ''}
+              ${cBackfill ? `<div class="h-full bg-sky-500" style="width:${(cBackfill/safeT*100).toFixed(1)}%" title="backfill: ${cBackfill}"></div>` : ''}
+              ${cCatchup ? `<div class="h-full bg-amber-400" style="width:${(cCatchup/safeT*100).toFixed(1)}%" title="catchup: ${cCatchup}"></div>` : ''}
+            </div>
+            <div class="flex items-center justify-between gap-2 mono text-[10px] text-slate-500">
+              <button type="button" data-jobs-type="${STATE.jobTypeFilter==='nelson'?'ALL':'nelson'}" class="inline-flex items-center gap-1 hover:text-emerald-500 cursor-pointer"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>${cHourly} hrly</button>
+              <button type="button" data-jobs-type="${STATE.jobTypeFilter==='nelson-backfill'?'ALL':'nelson-backfill'}" class="inline-flex items-center gap-1 hover:text-sky-500 cursor-pointer"><span class="w-1.5 h-1.5 rounded-full bg-sky-500"></span>${cBackfill} bf</button>
+              <button type="button" data-jobs-type="${STATE.jobTypeFilter==='nelson-index-catchup'?'ALL':'nelson-index-catchup'}" class="inline-flex items-center gap-1 hover:text-amber-500 cursor-pointer"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>${cCatchup} idx</button>
+            </div>
+          </div>
+
+          <!-- Card 3: Compute Efficiency (sec / cycle normalized) -->
+          <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-2 flex flex-col justify-between gap-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-800 dark:text-slate-100">Sec / Cycle</span>
+              <span class="mono text-[10.5px] font-semibold text-sky-600 dark:text-sky-400">${medAll !== null ? `${medAll.toFixed(1)}s med` : 'n/a'}</span>
+            </div>
+            ${bars.length ? (
+              singleType && spcAll.length ? (() => {
+                const chrono = [...spcAll].reverse();
+                const stride = Math.max(1, Math.floor(chrono.length / 40));
+                const maxVal = Math.max(...chrono);
+                const ptsArr = chrono.length > 44 ? chrono.filter((v, i) => i % stride === 0 || i === chrono.length - 1 || v >= maxVal * 0.92) : chrono;
+                const spColor = STATE.jobTypeFilter === 'nelson' ? '#10b981' : STATE.jobTypeFilter === 'nelson-index-catchup' ? '#f59e0b' : '#38bdf8';
+                const spW = 130, spH = 24;
+                const mn = Math.min(...ptsArr), mx = Math.max(...ptsArr);
+                const span = Math.max(mx - mn, 0.2);
+                const sx = i => ptsArr.length === 1 ? spW / 2 : (i / (ptsArr.length - 1)) * (spW - 4) + 2;
+                const sy = v => (spH - 3) - ((v - mn) / span) * (spH - 6);
+                const poly = ptsArr.map((v, i) => `${sx(i).toFixed(1)},${sy(v).toFixed(1)}`).join(' ');
+                const spSvg = `<svg width="${spW}" height="${spH}" viewBox="0 0 ${spW} ${spH}" class="shrink-0 overflow-visible" aria-hidden="true"><polyline points="${poly}" fill="none" stroke="${spColor}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+                return `
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex flex-col gap-0.5 mono text-[9.5px] text-slate-500 min-w-0">
+                      <span class="truncate">min <strong class="text-slate-700 dark:text-slate-200">${Math.min(...spcAll).toFixed(2)}s</strong> · max <strong class="text-amber-500">${Math.max(...spcAll).toFixed(2)}s</strong></span>
+                      <span class="text-[9px] text-slate-400 truncate">${STATE.jobTypeFilter==='nelson-index-catchup'?'Daily ÷ 24h (Dec 24–30)':STATE.jobTypeFilter==='nelson-backfill'?'Batches 2014–2026':'Hourly Dec 23–30'}</span>
+                    </div>
+                    ${spSvg}
+                  </div>
+                `;
+              })() : `
+                <div class="space-y-1">
+                  ${bars.map(b => `
+                    <div class="flex items-center gap-1.5 mono text-[9.5px]">
+                      <span class="w-12 text-slate-500 truncate">${b.label}</span>
+                      <div class="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full ${b.color}" style="width:${Math.max(8, (b.val/maxBar*100)).toFixed(0)}%"></div></div>
+                      <span class="w-10 text-right text-slate-600 dark:text-slate-300">${b.val.toFixed(1)}s</span>
+                    </div>
+                  `).join('')}
+                </div>
+              `
+            ) : `<div class="mono text-[10px] text-slate-400 my-auto">No succeeded runs with cycle coverage in filter</div>`}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderJobsTabHTML() {
+      const allJobs = buildAllJobs();
+      const failCount = allJobs.filter(j => j.status === 'FAILED' || j.status === 'MISSED').length;
+      const stuckCount = allJobs.filter(j => j.rawStatus === 'STALE').length;
+      const okCount = allJobs.filter(j => j.status === 'SUCCEEDED').length;
+
+      const q = STATE.jobSearch.trim().toLowerCase();
+      const filtered = allJobs.filter(j => {
+        if (STATE.jobStatusFilter === 'FAILED' && j.status !== 'FAILED' && j.status !== 'MISSED') return false;
+        if (STATE.jobStatusFilter === 'STUCK' && j.rawStatus !== 'STALE') return false;
+        if (STATE.jobStatusFilter === 'SUCCEEDED' && j.status !== 'SUCCEEDED') return false;
+        if (STATE.jobTypeFilter !== 'ALL' && j.jobType !== STATE.jobTypeFilter) return false;
+        if (q) {
+          const hay = `${j.job} ${j.shortName} ${j.batch} ${j.signal} ${j.jobType} ${j.err ? j.err.msg + ' ' + j.err.type : ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      const cur = allJobs.find(j => j.id === STATE.selJobId) || filtered[0] || allJobs[0];
+      const statusBadge = st => {
+        if (st === 'SUCCEEDED') return 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+        if (st === 'FAILED' || st === 'MISSED') return 'bg-rose-500/15 text-rose-600 dark:text-rose-400';
+        if (st === 'STALE') return 'bg-amber-500/20 text-amber-500';
+        return 'bg-slate-500/15 text-slate-500 dark:text-slate-300';
+      };
+      const shortType = t => t === 'nelson' ? 'hourly' : t === 'nelson-index-catchup' ? 'catchup' : 'backfill';
+
+      return `
+        <section class="h-full min-h-0 flex flex-col gap-3">
+          ${renderJobsSummaryStripHTML(filtered)}
+          <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
+          <!-- Left: Unified Filterable Job Table (7 cols) -->
+          <div class="lg:col-span-7 min-h-0 flex flex-col gap-2.5">
+            <div class="flex-1 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-3 flex flex-col">
+              <!-- Compact Single-Row Filter Bar -->
+              <div class="shrink-0 flex items-center justify-between gap-2 mb-2.5 flex-wrap">
+                <div class="inline-flex rounded bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-800 text-[10.5px] mono">
+                  <button type="button" data-jsf="ALL" class="px-2 py-0.5 rounded cursor-pointer ${STATE.jobStatusFilter==='ALL'?'bg-orange-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">All (${allJobs.length})</button>
+                  <button type="button" data-jsf="FAILED" class="px-2 py-0.5 rounded cursor-pointer ${STATE.jobStatusFilter==='FAILED'?'bg-rose-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">Failed (${failCount})</button>
+                  <button type="button" data-jsf="STUCK" class="px-2 py-0.5 rounded cursor-pointer ${STATE.jobStatusFilter==='STUCK'?'bg-amber-500 text-slate-950 font-semibold':'text-slate-500 dark:text-slate-400'}">Stuck (${stuckCount})</button>
+                  <button type="button" data-jsf="SUCCEEDED" class="px-2 py-0.5 rounded cursor-pointer ${STATE.jobStatusFilter==='SUCCEEDED'?'bg-emerald-600 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">OK (${okCount})</button>
+                </div>
+
+                <div class="flex items-center gap-1.5">
+                  <select id="jobTypeFilter" aria-label="Filter by job type" class="mono text-[10.5px] bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 cursor-pointer">
+                    <option value="ALL" ${STATE.jobTypeFilter==='ALL'?'selected':''}>All types</option>
+                    <option value="nelson" ${STATE.jobTypeFilter==='nelson'?'selected':''}>nelson</option>
+                    <option value="nelson-index-catchup" ${STATE.jobTypeFilter==='nelson-index-catchup'?'selected':''}>index-catchup</option>
+                    <option value="nelson-backfill" ${STATE.jobTypeFilter==='nelson-backfill'?'selected':''}>backfill</option>
+                  </select>
+                  <input id="jobSearchInput" type="search" value="${STATE.jobSearch.replace(/"/g,'&quot;')}" placeholder="Filter jobs..." class="mono text-[10.5px] flex-1 sm:flex-none w-28 sm:w-40 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-orange-500" />
+                </div>
+              </div>
+
+              <!-- Scrollable Jobs List -->
+              <div class="flex-1 min-h-0 max-h-[340px] lg:max-h-none overflow-auto thin-scroll">
+                <table class="w-full text-left border-collapse text-[11px]">
+                  <thead class="sticky top-0 bg-white dark:bg-[#111827] border-b border-slate-200 dark:border-slate-800 text-[9.5px] uppercase text-slate-400 mono">
+                    <tr>
+                      <th class="py-1.5 pr-2">Job</th>
+                      <th class="py-1.5 px-2">Type</th>
+                      <th class="py-1.5 px-2">Status</th>
+                      <th class="py-1.5 px-2 text-right">Wall</th>
+                      <th class="py-1.5 pl-2">Signal</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
+                    ${filtered.length ? filtered.map(j => `
+                      <tr data-jid="${j.id}" class="cursor-pointer transition-colors ${j.id===cur.id?'bg-orange-500/10':'hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+                        <td class="py-1.5 pr-2 mono text-[10.5px] font-medium whitespace-nowrap">${j.shortName}</td>
+                        <td class="py-1.5 px-2 mono text-[10px] text-slate-500 whitespace-nowrap">${shortType(j.jobType)}</td>
+                        <td class="py-1.5 px-2 whitespace-nowrap"><span class="mono text-[9.5px] px-1.5 py-0.5 rounded font-semibold ${statusBadge(j.status)}">${j.status}</span></td>
+                        <td class="py-1.5 px-2 mono text-[10.5px] text-right whitespace-nowrap text-slate-600 dark:text-slate-300">${j.wallStr}</td>
+                        <td class="py-1.5 pl-2 mono text-[10px] text-slate-500 max-w-[160px] truncate" title="${j.signal}">${j.signal}</td>
+                      </tr>
+                    `).join('') : `<tr><td colspan="5" class="py-8 text-center text-xs text-slate-400 mono">No matching jobs</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Quiet Audit Footer Strip -->
+            <div class="shrink-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-2 flex items-center justify-between gap-3 flex-wrap mono text-[10px]">
+              <span class="text-emerald-600 dark:text-emerald-400 font-semibold">550/550 OK · 0 orphans</span>
+              <span class="text-slate-500 hidden sm:inline">NULL: exit_code · counts_map · catchup stages</span>
+              <label class="inline-flex items-center gap-1.5 cursor-pointer text-slate-500">
+                <input id="chkSup" type="checkbox" ${STATE.excludeSuperseded?'checked':''} class="accent-orange-500"/>
+                <span>Exclude superseded</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Right: Detailed Job Inspector (5 cols) -->
+          <div class="lg:col-span-5 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-3.5 flex flex-col gap-2.5">
+            <div class="shrink-0 flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="mono text-[10px] px-1.5 py-0.5 rounded font-semibold ${statusBadge(cur.status)}">${cur.status}</span>
+                <span class="text-xs font-semibold truncate">${cur.shortName}</span>
+              </div>
+              <div class="flex items-center gap-2.5 shrink-0">
+                ${renderJobCrossLinkBtn(cur)}
+                <button id="copyTraceBtn" type="button" class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[10px] font-medium cursor-pointer">
+                  <i data-lucide="copy" class="w-3 h-3"></i>
+                  <span>Copy</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="shrink-0 mono text-[10px] text-slate-500 truncate" title="${cur.job}">${cur.job}</div>
+
+            <div class="shrink-0 grid grid-cols-2 gap-1.5 mono text-[10.5px]">
+              <div class="px-2.5 py-1.5 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="text-slate-500 block text-[9px]">TYPE</span><strong>${cur.jobType}</strong></div>
+              <div class="px-2.5 py-1.5 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="text-slate-500 block text-[9px]">RECORDED UTC</span><strong>${cur.ts}</strong></div>
+              <div class="px-2.5 py-1.5 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="text-slate-500 block text-[9px]">DURATION</span><strong>${cur.wallStr}${cur.secPerCycle != null ? ` <span class="text-sky-500 font-normal">(${cur.secPerCycle}s/cyc)</span>` : ''}</strong></div>
+              <div class="px-2.5 py-1.5 rounded bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800"><span class="text-slate-500 block text-[9px]">SCOPE</span><strong class="truncate block">${cur.batch}</strong></div>
+            </div>
+
+            <div class="flex-1 min-h-0 flex flex-col gap-2">
+              ${renderJobDetailBodyHTML(cur)}
+            </div>
+          </div>
+          </div>
+        </section>
+      `;
+    }
+
+    // =========================================================================
+    // OPTION 2 — CLEAN FRESHNESS-FIRST
+    // =========================================================================
+    function renderOption2() {
+      const actual = STATE.hourly.filter(r => !r.boundary);
+      const ok = actual.filter(r => r.status === 'SUCCEEDED').length;
+      const missed = actual.length - ok;
+      const openStale = STATE.excludeSuperseded ? 0 : 2;
+      const totalOpen = missed + openStale;
+      const trendOn = STATE.ovMainMode === 'trend';
+      const hourlySpark = svgSparkline(actual.map(r => r.wall).filter(Boolean).filter((v, i) => i % 5 === 0 || v > 20), false, trendOn ? '#f97316' : '#38bdf8');
+
+      if (STATE.tab === 'overview') {
+        return `
+          <section class="h-full min-h-0 flex flex-col gap-3">
+            <div class="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-2">
+                <div class="text-[10.5px] text-slate-500">Last hourly run</div>
+                <div class="flex items-baseline justify-between mt-0.5"><span class="text-lg font-bold tabular-nums">21m ago</span><span class="mono text-[10px] text-emerald-500 font-semibold">17z OK</span></div>
+              </div>
+              <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-3.5 py-2">
+                <div class="text-[10.5px] text-slate-500">Last 24h cadence</div>
+                <div class="flex items-baseline justify-between mt-0.5"><span class="text-lg font-bold tabular-nums">${missed ? '95.7%' : '100%'}</span><span class="mono text-[10px] ${missed?'text-rose-500':'text-emerald-500'} font-semibold">${missed ? '1 gap' : '0 gaps'}</span></div>
+              </div>
+              <button type="button" data-jump-tab="jobs" class="text-left rounded-lg border border-slate-200 dark:border-slate-800 hover:border-orange-500/50 bg-white dark:bg-[#111827] px-3.5 py-2 cursor-pointer">
+                <div class="text-[10.5px] text-slate-500">Open problems</div>
+                <div class="flex items-baseline justify-between mt-0.5"><span class="text-lg font-bold tabular-nums ${totalOpen?'text-rose-500':'text-emerald-500'}">${totalOpen}</span><span class="mono text-[10px] text-slate-500">2 sup · 7 OK</span></div>
+              </button>
+              <button type="button" data-ovmode="${trendOn?'matrix':'trend'}" class="text-left rounded-lg border ${trendOn?'border-orange-500 ring-1 ring-orange-500/30':'border-slate-200 dark:border-slate-800 hover:border-orange-500/60'} bg-white dark:bg-[#111827] px-3.5 py-2 flex items-center justify-between gap-2 cursor-pointer">
+                <div>
+                  <div class="text-[10.5px] text-slate-500">Hourly walltime</div>
+                  <div class="flex items-baseline gap-2 mt-0.5"><span class="text-lg font-bold tabular-nums">16.2s</span><span class="mono text-[10px] ${trendOn?'text-orange-500':'text-sky-500'} font-semibold">${trendOn?'Matrix ↗':'Trend ↗'}</span></div>
+                </div>
+                ${hourlySpark}
+              </button>
+            </div>
+
+            <div class="flex-[1.4] min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-3 flex flex-col">
+              <div class="shrink-0 flex items-center justify-between gap-2 mb-2">
+                <h2 class="text-xs sm:text-sm font-semibold">${trendOn ? 'Hourly Walltime Trend' : 'Cycle Coverage'}</h2>
+                <div class="inline-flex rounded bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-800 text-[10px] mono">
+                  <button type="button" data-ovmode="matrix" class="px-2 py-0.5 rounded cursor-pointer ${!trendOn?'bg-orange-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">Matrix</button>
+                  <button type="button" data-ovmode="trend" class="px-2 py-0.5 rounded cursor-pointer ${trendOn?'bg-orange-500 text-white font-semibold':'text-slate-500 dark:text-slate-400'}">Trend</button>
+                </div>
+              </div>
+              <div class="flex-1 min-h-0 flex flex-col">${trendOn ? renderWalltimeTrendHTML() : renderAlignedHeatmapHTML()}</div>
+            </div>
+
+            <!-- Bottom Row (Option 2): Cadence & Schedule Card + Unified Latest Jobs -->
+            <div class="flex-[0.85] min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
+              <div class="lg:col-span-5 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-3 flex flex-col">
+                ${renderCadenceCardHTML(missed)}
+              </div>
+
+              <div class="lg:col-span-7 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] px-4 py-3 flex flex-col">
+                <div class="shrink-0 flex items-center justify-between gap-2 mb-1.5">
+                  <span class="text-xs font-semibold">Latest Jobs</span>
+                  <button type="button" data-jump-tab="jobs" class="mono text-[10px] text-sky-500 hover:underline cursor-pointer">All 550 ↗</button>
+                </div>
+                <div class="flex-1 min-h-0 max-h-[280px] lg:max-h-none overflow-y-auto thin-scroll space-y-0.5 pr-1">${renderUnifiedLatestJobsHTML('open')}</div>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      if (STATE.tab === 'backfill') {
+        const sh = SHARD_DATA.flat.find(x => x.batch === STATE.selShard) || SHARD_DATA.flat[0];
+        return `
+          <section class="h-full min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div class="lg:col-span-7 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-3.5 flex flex-col">
+              <div class="shrink-0 flex items-center justify-between gap-2 mb-2">
+                <h2 class="text-xs sm:text-sm font-semibold">Backfill Batches <span class="mono text-[11px] font-normal text-emerald-500">171/171</span></h2>
+                <div class="inline-flex rounded-md bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200 dark:border-slate-800 text-[10.5px] mono">
+                  <button type="button" data-bf-lens="source" class="px-2 py-0.5 rounded cursor-pointer ${STATE.bfLens==='source'?'bg-orange-500 text-white font-semibold':'text-slate-600 dark:text-slate-300'}">Source</button>
+                  <button type="button" data-bf-lens="retries" class="px-2 py-0.5 rounded cursor-pointer ${STATE.bfLens==='retries'?'bg-orange-500 text-white font-semibold':'text-slate-600 dark:text-slate-300'}">Attempts</button>
+                  <button type="button" data-bf-lens="coverage" class="px-2 py-0.5 rounded cursor-pointer ${STATE.bfLens==='coverage'?'bg-orange-500 text-white font-semibold':'text-slate-600 dark:text-slate-300'}">Coverage</button>
+                </div>
+              </div>
+              <div class="flex-1 min-h-0 flex flex-col">${renderSplitBackfillMatrixHTML()}</div>
+              <div class="shrink-0 mt-2 px-2.5 py-1.5 rounded bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap mono text-[10.5px]">
+                <span><strong class="text-orange-500">${sh.batch}</strong> · ${sh.cycles} cyc · ${sh.att} att · ${sh.wall}s</span>
+                ${renderShardLinkedErrorsHTML(sh.batch) || `<span class="text-slate-500">HRRR:${sh.hrrr_fb} · C404:${sh.conus_fb}</span>`}
+              </div>
+            </div>
+
+            <div class="lg:col-span-5 min-h-0 flex flex-col gap-3">
+              <div class="flex-1 min-h-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-3.5 flex flex-col">
+                <div class="shrink-0 flex items-center justify-between mb-2">
+                  <h2 class="text-xs sm:text-sm font-semibold">Index Catch-up</h2>
+                  <button type="button" data-open-index="ALL" class="mono text-[10px] text-sky-500 hover:underline cursor-pointer">All 11 ↗</button>
+                </div>
+                ${renderSplitIndexChartHTML()}
+              </div>
+              <div class="shrink-0 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between"><h3 class="text-xs font-semibold">Backfill Stage Medians</h3><span class="mono text-[10px] text-slate-500">concurrent · 835s wall</span></div>
+                <div class="space-y-1">${renderBfStageBarsHTML()}</div>
+              </div>
+            </div>
+          </section>
+        `;
+      }
+
+      return renderJobsTabHTML();
+    }
+
+    function render() {
+      updateHeaderStatus();
+      const b1 = document.getElementById('optBtn1');
+      const b2 = document.getElementById('optBtn2');
+      b1.className = STATE.option === 1 ? 'px-2.5 py-0.2 rounded text-[10.5px] font-semibold bg-orange-500 text-white cursor-pointer' : 'px-2.5 py-0.2 rounded text-[10.5px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer';
+      b2.className = STATE.option === 2 ? 'px-2.5 py-0.2 rounded text-[10.5px] font-semibold bg-orange-500 text-white cursor-pointer' : 'px-2.5 py-0.2 rounded text-[10.5px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer';
+
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        const on = b.dataset.tab === STATE.tab;
+        b.setAttribute('aria-selected', String(on));
+        b.className = on
+          ? 'tab-btn h-full px-2.5 sm:px-3 text-xs font-semibold text-slate-900 dark:text-white flex items-center gap-1.5 cursor-pointer'
+          : 'tab-btn h-full px-2.5 sm:px-3 text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 flex items-center gap-1.5 cursor-pointer';
+      });
+
+      document.getElementById('mainViewport').innerHTML = STATE.option === 1 ? renderOption1() : renderOption2();
+      if (window.lucide) lucide.createIcons();
+      bindDynamicEvents();
+    }
+
+    function bindDynamicEvents() {
+      document.querySelectorAll('[data-jump-tab]').forEach(b => b.addEventListener('click', () => { STATE.tab = b.dataset.jumpTab; render(); }));
+      document.querySelectorAll('[data-ovmode]').forEach(b => b.addEventListener('click', () => { STATE.ovMainMode = b.dataset.ovmode; render(); }));
+      document.querySelectorAll('[data-tr]').forEach(b => b.addEventListener('click', () => { STATE.trendRange = b.dataset.tr; render(); }));
+      document.querySelectorAll('[data-ov-job]').forEach(btn => btn.addEventListener('click', () => { STATE.selRun = STATE.hourly.find(r => r.job === btn.dataset.ovJob); render(); }));
+      document.querySelectorAll('[data-open-index]').forEach(btn => btn.addEventListener('click', () => { openIndexModal(btn.dataset.openIndex); }));
+      document.querySelectorAll('[data-jump-err]').forEach(btn => btn.addEventListener('click', () => { STATE.selJobId = btn.dataset.jumpErr; STATE.jobStatusFilter = 'ALL'; STATE.jobTypeFilter = 'ALL'; STATE.jobSearch = ''; STATE.tab = 'jobs'; render(); }));
+      document.querySelectorAll('[data-jump-job]').forEach(btn => btn.addEventListener('click', () => { STATE.selJobId = btn.dataset.jumpJob; STATE.jobStatusFilter = 'ALL'; STATE.jobTypeFilter = 'ALL'; STATE.jobSearch = ''; STATE.tab = 'jobs'; render(); }));
+      document.querySelectorAll('[data-jobs-type]').forEach(btn => btn.addEventListener('click', () => {
+        const jt = btn.dataset.jobsType;
+        STATE.jobTypeFilter = jt;
+        if (STATE.tab !== 'jobs') {
+          STATE.jobStatusFilter = 'ALL';
+          STATE.jobSearch = '';
+        }
+        const first = jt === 'ALL' ? buildAllJobs()[0] : buildAllJobs().find(j => j.jobType === jt);
+        if (first) STATE.selJobId = first.id;
+        STATE.tab = 'jobs';
+        render();
+      }));
+      document.querySelectorAll('[data-jump-shard]').forEach(btn => btn.addEventListener('click', () => { STATE.selShard = btn.dataset.jumpShard; STATE.tab = 'backfill'; render(); }));
+      document.querySelectorAll('[data-jump-cycle]').forEach(btn => btn.addEventListener('click', () => { STATE.selRun = STATE.hourly.find(r => r.job === btn.dataset.jumpCycle) || STATE.selRun; STATE.ovMainMode = 'matrix'; STATE.tab = 'overview'; render(); }));
+      document.querySelectorAll('[data-latest-sel]').forEach(btn => btn.addEventListener('click', () => {
+        const found = getLatestUnifiedJobs().find(x => x.id === btn.dataset.latestSel);
+        if (found) { STATE.selRun = found; render(); }
+      }));
+      document.querySelectorAll('[data-bf-lens]').forEach(b => b.addEventListener('click', () => { STATE.bfLens = b.dataset.bfLens; render(); }));
+      document.querySelectorAll('[data-bf-rm]').forEach(b => b.addEventListener('click', () => { STATE.bfRightMode = b.dataset.bfRm; render(); }));
+      document.querySelectorAll('[data-bf-id]').forEach(btn => btn.addEventListener('click', () => { STATE.selShard = btn.dataset.bfId; render(); }));
+      document.querySelectorAll('[data-jsf]').forEach(b => b.addEventListener('click', () => { STATE.jobStatusFilter = b.dataset.jsf; render(); }));
+      document.querySelectorAll('[data-jid]').forEach(el => el.addEventListener('click', () => { STATE.selJobId = el.dataset.jid; render(); }));
+
+      const jtSel = document.getElementById('jobTypeFilter');
+      if (jtSel) jtSel.addEventListener('change', e => { STATE.jobTypeFilter = e.target.value; render(); });
+      const jSearch = document.getElementById('jobSearchInput');
+      if (jSearch) jSearch.addEventListener('input', e => {
+        const pos = e.target.selectionStart;
+        STATE.jobSearch = e.target.value;
+        render();
+        const inp = document.getElementById('jobSearchInput');
+        if (inp) { inp.focus(); inp.setSelectionRange(pos, pos); }
+      });
+      const sl = document.getElementById('staleSlider');
+      if (sl) sl.addEventListener('input', e => { STATE.staleCutoff = Number(e.target.value); render(); });
+      const chk = document.getElementById('chkSup');
+      if (chk) chk.addEventListener('change', e => { STATE.excludeSuperseded = e.target.checked; render(); });
+
+      const copyBtn = document.getElementById('copyTraceBtn');
+      if (copyBtn) copyBtn.addEventListener('click', () => {
+        const pre = document.getElementById('jobCopyPre');
+        if (!pre) return;
+        const text = pre.textContent;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => showToast('Job details copied')).catch(() => {});
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); showToast('Job details copied'); } catch (err) {}
+          document.body.removeChild(ta);
+        }
+      });
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window.__tt);
+      window.__tt = setTimeout(() => t.classList.add('hidden'), 1800);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('optBtn1').addEventListener('click', () => { STATE.option = 1; render(); });
+      document.getElementById('optBtn2').addEventListener('click', () => { STATE.option = 2; render(); });
+      document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => { STATE.tab = b.dataset.tab; render(); }));
+      document.getElementById('scenarioSelect').addEventListener('change', e => {
+        STATE.scenario = e.target.value;
+        STATE.hourly = buildHourly(STATE.scenario);
+        if (STATE.scenario === 'missed_hour') {
+          STATE.selRun = STATE.hourly.find(r => r.day === '2026-12-30' && r.h === 16);
+          STATE.selJobId = 'sim_gap_16z';
+        } else {
+          STATE.selRun = STATE.hourly.find(r => r.day === '2026-12-30' && r.h === 17);
+          STATE.selJobId = 'nelson-model-20261230-17z-f00';
+        }
+        render();
+      });
+      document.getElementById('themeToggle').addEventListener('click', () => {
+        document.documentElement.classList.toggle('dark');
+      });
+      render();
+    });
+  </script>
+</body>
+</html>
